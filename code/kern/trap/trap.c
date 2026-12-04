@@ -13,6 +13,7 @@
 #include <syscall.h>
 #include <error.h>
 #include <sched.h>
+#include <proc.h>
 #include <sync.h>
 #include <sbi.h>
 
@@ -96,8 +97,86 @@ void print_regs(struct pushregs *gpr)
 extern struct mm_struct *check_mm_struct;
 
 //lab3 请补充你在lab3中的代码
+static void interrupt_handler(struct trapframe *tf)
+{
+    uintptr_t cause = tf->cause & ~((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1));
+    /* 各非时钟分支仅打印类型，并不确认或清除设备中断。 */
+    switch (cause) {
+    case IRQ_U_SOFT:
+        cprintf("User software interrupt\n");
+        break;
+    case IRQ_S_SOFT:
+        cprintf("Supervisor software interrupt\n");
+        break;
+    case IRQ_H_SOFT:
+        cprintf("Hypervisor software interrupt\n");
+        break;
+    case IRQ_M_SOFT:
+        cprintf("Machine software interrupt\n");
+        break;
+    case IRQ_U_TIMER:
+        cprintf("User timer interrupt\n");
+        break;
+    case IRQ_S_TIMER:
+        clock_set_next_event(); /* SBI 定时事件是一次性的，须预约下一次。 */
+        if (current != NULL) {
+            current->need_resched = 1;
+        }
+        if (++ticks % TICK_NUM == 0) {
+            print_ticks();
+        }
+        break;
+    case IRQ_H_TIMER:
+        cprintf("Hypervisor timer interrupt\n");
+        break;
+    case IRQ_M_TIMER:
+        cprintf("Machine timer interrupt\n");
+        break;
+    case IRQ_U_EXT:
+        cprintf("User external interrupt\n");
+        break;
+    case IRQ_S_EXT:
+        cprintf("Supervisor external interrupt\n");
+        break;
+    case IRQ_H_EXT:
+        cprintf("Hypervisor external interrupt\n");
+        break;
+    case IRQ_M_EXT:
+        cprintf("Machine external interrupt\n");
+        break;
+    case IRQ_COP:
+        cprintf("Coprocessor interrupt\n");
+        break;
+    case IRQ_HOST:
+        cprintf("Host interrupt\n");
+        break;
+    default:
+        cprintf("Unknown interrupt: cause %lu\n", (unsigned long)cause);
+        print_trapframe(tf);
+        break;
+    }
+}
 
-//lab5 function1 YOUR CODE update exception_handler
+static void exception_handler(struct trapframe *tf)
+{
+    if (trap_in_kernel(tf) &&
+        (tf->cause == CAUSE_ILLEGAL_INSTRUCTION || tf->cause == CAUSE_BREAKPOINT)) {
+        cprintf("%s at 0x%016lx\n",
+                tf->cause == CAUSE_BREAKPOINT ? "Breakpoint" : "Illegal instruction",
+                (unsigned long)tf->epc);
+        /* Lab 3 tests use 16- or 32-bit instructions at a halfword-aligned EPC. */
+        unsigned short insn = *(const unsigned short *)tf->epc;
+        tf->epc += (insn & 3) == 3 ? 4 : 2;
+        return;
+    }
+
+    //lab5 function1 YOUR CODE update exception_handler
+    print_trapframe(tf);
+    if (!trap_in_kernel(tf) && current != NULL) {
+        do_exit(-E_KILLED);
+    }
+    panic("unhandled exception");
+}
 
 
 static inline void trap_dispatch(struct trapframe *tf)
@@ -117,7 +196,7 @@ static inline void trap_dispatch(struct trapframe *tf)
 /* *
  * trap - handles or dispatches an exception/interrupt. if and when trap() returns,
  * the code in kern/trap/trapentry.S restores the old CPU state saved in the
- * trapframe and then uses the iret instruction to return from the exception.
+ * trapframe and then uses the sret instruction to return from the exception.
  * */
 void trap(struct trapframe *tf)
 {

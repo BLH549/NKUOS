@@ -83,9 +83,64 @@ void forkrets(struct trapframe *tf);
 void switch_to(struct context *from, struct context *to);
 
 //lab4 请补充你在lab4中的代码
-
 //lab5 function2 YOUR CODE update alloc_proc
+/* 分配并初始化空 PCB；失败返回 NULL，PID -1 表示尚未分配身份。 */
+static struct proc_struct *
+alloc_proc(void)
+{
+    struct proc_struct *proc = kmalloc(sizeof(*proc));
+    if (proc == NULL)
+    {
+        return NULL;
+    }
 
+    /* 先清零指针与计数，再设置未分配 PID、初始状态和共享的内核页表。 */
+    memset(proc, 0, sizeof(*proc));
+    proc->state = PROC_UNINIT;
+    proc->pid = -1;
+    proc->pgdir = boot_pgdir_pa;
+    list_init(&proc->list_link);
+    list_init(&proc->hash_link);
+    return proc;
+}
+
+/* idleproc 在需要重新调度时主动调用调度器，找不到其他可运行线程时仍由它兜底。 */
+void
+cpu_idle(void)
+{
+    while (1)
+    {
+        /* proc_init 已设置首次调度标记，idleproc 因而主动交出 CPU。 */
+        if (current->need_resched)
+        {
+            schedule();
+        }
+    }
+}
+
+/* 切换到目标线程：关中断保护 current、satp 与执行现场的更新；
+ * satp 使用 Sv39 模式和页表物理页号，切换后刷新 TLB，再保存/恢复上下文。 */
+void
+proc_run(struct proc_struct *proc)
+{
+    if (proc == current)
+    {
+        return;
+    }
+
+    bool intr_flag;
+    local_intr_save(intr_flag);
+    /* 在临界区内先更新 current，再切换页表及现场，避免中断观察到不一致状态。 */
+    struct proc_struct *prev = current;
+    current = proc;
+    uintptr_t satp = ((uintptr_t)SATP_MODE_SV39 << 60) |
+                     (proc->pgdir >> RISCV_PGSHIFT);
+    write_csr(satp, satp);
+    flush_tlb();
+    switch_to(&prev->context, &proc->context);
+    /* 此处属于旧线程：只有它以后被重新调度回来，才恢复自己之前的中断状态。 */
+    local_intr_restore(intr_flag);
+}
 
 // set_proc_name - set the name of proc
 char *
@@ -193,6 +248,26 @@ static void
 forkret(void)
 {
     forkrets(current->tf);
+}
+
+/* 将初始中断帧放在新内核栈顶部，子线程返回值 a0 为 0；
+ * context.ra 指向 forkret，使 switch_to 首次恢复该线程时进入中断返回路径。 */
+static void
+copy_thread(struct proc_struct *proc, uintptr_t esp, struct trapframe *tf)
+{
+    /* 线程有独立内核栈；先复制构造好的 trapframe，供首次中断返回时恢复。 */
+    uintptr_t stack_top = proc->kstack + KSTACKSIZE;
+    /* 从栈顶向低地址预留一帧并复制：调用者的局部 tf 返回后会失效。 */
+    proc->tf = (struct trapframe *)stack_top - 1;
+    *proc->tf = *tf;
+    /* 子线程的 fork 返回值按约定为 0；未指定 esp 时首次恢复使用新栈顶。 */
+    proc->tf->gpr.a0 = 0;
+    proc->tf->gpr.sp = esp ? esp : stack_top;
+
+    /* switch_to 首次恢复 context 后由 ret 进入 forkret，再以 trapframe 完成首次运行。 */
+    proc->context.ra = (uintptr_t)forkret;
+    /* 首次切换使用新线程的栈；forkrets 随后会重新将 sp 指向这份帧。 */
+    proc->context.sp = (uintptr_t)proc->tf;
 }
 
 // hash_proc - add proc into proc hash_list
