@@ -1,0 +1,15 @@
+The target architecture is set to "riscv:rv64".
+0x0000000000001000 in ?? ()
+Hardware assisted breakpoint 1 at 0x800020
+
+Breakpoint 1, 0x0000000000800020 in ?? ()
+pc             0x800020	0x800020
+sp             0x80000000	0x80000000
+$1 = 0x0
+$2 = 0x80000000000804b1
+$3 = 0xffffffffc04b1000
+=> 0x800020:	jal	ra,0x8000d8
+   0x800024:	j	0x800024
+   0x800026:	addi	sp,sp,-16
+   0x800028:	sd	s0,0(sp)
+[Inferior 1 (process 1) detached]

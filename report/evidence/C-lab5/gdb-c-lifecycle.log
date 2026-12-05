@@ -1,0 +1,83 @@
+The target architecture is set to "riscv:rv64".
+0x0000000000001000 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffffc02046a8: file kern/process/proc.c, line 631.
+
+Breakpoint 1, do_fork (clone_flags=clone_flags@entry=256, stack=stack@entry=0, tf=tf@entry=0xffffffffc0209e90) at kern/process/proc.c:631
+631	    if (nr_process >= MAX_PROCESS)
+
+Breakpoint 1, do_fork (clone_flags=clone_flags@entry=256, stack=stack@entry=0, tf=tf@entry=0xffffffffc04aed80) at kern/process/proc.c:631
+631	    if (nr_process >= MAX_PROCESS)
+
+Breakpoint 1, do_fork (clone_flags=0, stack=2147483456, tf=0xffffffffc04b0ee0) at kern/process/proc.c:631
+631	    if (nr_process >= MAX_PROCESS)
+
+=== [1] Parent (pid 2) enters do_fork ===
+$1 = 2
+$2 = 0x804b1000
+$3 = 0x800108
+$4 = 0x7fffff40
+$5 = 3
+syscall () at kern/syscall/syscall.c:80
+80	    tf->gpr.a0 = (intptr_t)result;
+Value returned is $6 = 3
+
+=== [2] do_fork returns child pid=3 to parent ===
+$7 = 4
+$8 = 3
+$9 = 0x805b9000
+$10 = 0x0
+$11 = 0x800108
+$12 = 0x7fffff40
+Hardware assisted breakpoint 2 at 0x800108
+
+Breakpoint 2, 0x0000000000800108 in ?? ()
+
+=== [3] First return to 0x800108 (check parent/child a0 & satp) ===
+pc             0x800108	0x800108
+sp             0x7fffff40	0x7fffff40
+a0             0x0	0
+$13 = 0x0
+$14 = 0x80000000000805b9
+
+Breakpoint 2, 0x0000000000800108 in ?? ()
+
+=== [4] Second return to 0x800108 (other process) ===
+pc             0x800108	0x800108
+sp             0x7ffffe50	0x7ffffe50
+a0             0x0	0
+$15 = 0x0
+$16 = 0x80000000000805b9
+Hardware assisted breakpoint 3 at 0xffffffffc0204c4e: file kern/process/proc.c, line 855.
+
+Breakpoint 3, do_exit (error_code=<optimized out>) at kern/process/proc.c:855
+855	        schedule();
+
+=== [5] Child becomes PROC_ZOMBIE before schedule() in do_exit ===
+$17 = 3
+$18 = PROC_ZOMBIE
+$19 = 0xfffefc7c
+$20 = 0x0
+$21 = 0x8020a000
+$22 = 0xffffffffc05b7000
+$23 = PROC_RUNNABLE
+Hardware assisted breakpoint 4 at 0xffffffffc0204dd8: file kern/process/proc.c, line 779.
+
+Breakpoint 4, do_wait (pid=<optimized out>, code_store=0x7fffffdc) at kern/process/proc.c:780
+780	    if (code_store != NULL)
+
+=== [6] Parent reclaims zombie child in do_wait ===
+$24 = 2
+$25 = 3
+$26 = PROC_ZOMBIE
+$27 = 0xfffefc7c
+$28 = 0xffffffffc05b7000
+$29 = 3
+syscall () at kern/syscall/syscall.c:80
+80	    tf->gpr.a0 = (intptr_t)result;
+Value returned is $30 = 0
+
+=== [7] After do_wait returns 0 to parent ===
+$31 = 3
+$32 = (struct proc_struct *) 0x0
+$33 = 0xfffefc7c
+[Inferior 1 (process 1) detached]

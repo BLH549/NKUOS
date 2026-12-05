@@ -202,7 +202,30 @@ int mm_map(struct mm_struct *mm, uintptr_t addr, size_t len, uint32_t vm_flags,
     return 0;
 }
 
-//lab5 function3 YOUR CODE 
+//lab5 function3 2413575
+int dup_mmap(struct mm_struct *to, struct mm_struct *from)
+{
+    assert(to != NULL && from != NULL);
+    list_entry_t *list = &(from->mmap_list), *le = list;
+    while ((le = list_prev(le)) != list)
+    {
+        struct vma_struct *vma = le2vma(le, list_link);
+        struct vma_struct *nvma = vma_create(vma->vm_start, vma->vm_end, vma->vm_flags);
+        if (nvma == NULL)
+        {
+            return -E_NO_MEM;
+        }
+        /* 先将新 VMA 挂入目标 mm，再复制页映射，确保中途 OOM 时 exit_mmap 可完整回收。 */
+        insert_vma_struct(to, nvma);
+        bool share = 0;
+        int ret = copy_range(to->pgdir, from->pgdir, vma->vm_start, vma->vm_end, share);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+    return 0;
+}
 
 
 

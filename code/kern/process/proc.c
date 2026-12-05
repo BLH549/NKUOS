@@ -362,7 +362,58 @@ put_pgdir(struct mm_struct *mm)
     free_page(kva2page(mm->pgdir));
 }
 
-//lab5 function3 YOUR CODE update copy_mm
+//lab5 function3 2413575 update copy_mm
+static int
+copy_mm(uint32_t clone_flags, struct proc_struct *proc)
+{
+    struct mm_struct *mm, *oldmm = current->mm;
+
+    /* 内核线程没有用户地址空间，沿用 boot_pgdir_pa。 */
+    if (oldmm == NULL)
+    {
+        return 0;
+    }
+    if (clone_flags & CLONE_VM)
+    {
+        mm = oldmm;
+        goto good_mm;
+    }
+
+    int ret = -E_NO_MEM;
+    if ((mm = mm_create()) == NULL)
+    {
+        goto bad_mm;
+    }
+    if (setup_pgdir(mm) != 0)
+    {
+        goto bad_pgdir_cleanup_mm;
+    }
+
+    lock_mm(oldmm);
+    {
+        ret = dup_mmap(mm, oldmm);
+    }
+    unlock_mm(oldmm);
+
+    if (ret != 0)
+    {
+        goto bad_dup_cleanup_mmap;
+    }
+
+good_mm:
+    mm_count_inc(mm);
+    proc->mm = mm;
+    proc->pgdir = PADDR(mm->pgdir);
+    return 0;
+
+bad_dup_cleanup_mmap:
+    exit_mmap(mm);
+    put_pgdir(mm);
+bad_pgdir_cleanup_mm:
+    mm_destroy(mm);
+bad_mm:
+    return ret;
+}
 
 
 
@@ -571,10 +622,278 @@ kernel_execve(const char *name, unsigned char *binary, size_t size)
 }
 
 
-//lab5 function3 YOUR CODE
+//lab5 function3 2413575
+int
+do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
+{
+    int ret = -E_NO_FREE_PROC;
+    struct proc_struct *proc;
+    if (nr_process >= MAX_PROCESS)
+    {
+        goto fork_out;
+    }
+
+    ret = -E_NO_MEM;
+    if ((proc = alloc_proc()) == NULL)
+    {
+        goto fork_out;
+    }
+    proc->parent = current;
+    assert(current->wait_state == 0);
+    set_proc_name(proc, current->name);
+
+    if ((ret = setup_kstack(proc)) != 0)
+    {
+        goto bad_fork_cleanup_proc;
+    }
+    if ((ret = copy_mm(clone_flags, proc)) != 0)
+    {
+        goto bad_fork_cleanup_kstack;
+    }
+    copy_thread(proc, stack, tf);
+
+    bool intr_flag;
+    local_intr_save(intr_flag);
+    {
+        if (nr_process >= MAX_PROCESS)
+        {
+            local_intr_restore(intr_flag);
+            ret = -E_NO_FREE_PROC;
+            goto bad_fork_cleanup_mm;
+        }
+        proc->pid = get_pid();
+        hash_proc(proc);
+        set_links(proc);
+    }
+    local_intr_restore(intr_flag);
+
+    wakeup_proc(proc);
+    ret = proc->pid;
+
+fork_out:
+    return ret;
+
+bad_fork_cleanup_mm:
+    if (proc->mm != NULL && mm_count_dec(proc->mm) == 0)
+    {
+        exit_mmap(proc->mm);
+        put_pgdir(proc->mm);
+        mm_destroy(proc->mm);
+    }
+bad_fork_cleanup_kstack:
+    put_kstack(proc);
+bad_fork_cleanup_proc:
+    kfree(proc);
+    goto fork_out;
+}
 
 
-//lab5 function4 YOUR CODE
+//lab5 function2 2413575
+static bool
+user_writable_range(struct mm_struct *mm, uintptr_t addr, size_t len)
+{
+    if (!user_mem_check(mm, addr, len, 1))
+    {
+        return 0;
+    }
+    if (mm != NULL && len > 0)
+    {
+        uintptr_t end = addr + len;
+        for (uintptr_t va = ROUNDDOWN(addr, PGSIZE); va < end; va += PGSIZE)
+        {
+            pte_t *ptep = get_pte(mm->pgdir, va, 0);
+            uint32_t required = PTE_V | PTE_U | PTE_W;
+            if (ptep == NULL || (*ptep & required) != required)
+            {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+int
+do_wait(int pid, int *code_store)
+{
+    struct mm_struct *mm = current->mm;
+    if (code_store != NULL)
+    {
+        if (!user_writable_range(mm, (uintptr_t)code_store, sizeof(int)))
+        {
+            return -E_INVAL;
+        }
+    }
+
+    struct proc_struct *proc;
+    bool intr_flag, haskid;
+repeat:
+    haskid = 0;
+    local_intr_save(intr_flag);
+    if (pid != 0)
+    {
+        proc = find_proc(pid);
+        if (proc != NULL && proc->parent == current)
+        {
+            haskid = 1;
+            if (proc->state == PROC_ZOMBIE)
+            {
+                goto found;
+            }
+        }
+    }
+    else
+    {
+        proc = current->cptr;
+        for (; proc != NULL; proc = proc->optr)
+        {
+            haskid = 1;
+            if (proc->state == PROC_ZOMBIE)
+            {
+                goto found;
+            }
+        }
+    }
+    if (haskid)
+    {
+        current->state = PROC_SLEEPING;
+        current->wait_state = WT_CHILD;
+        schedule();
+        local_intr_restore(intr_flag);
+        if (current->flags & PF_EXITING)
+        {
+            do_exit(-E_KILLED);
+        }
+        goto repeat;
+    }
+    local_intr_restore(intr_flag);
+    return -E_BAD_PROC;
+
+found:
+    if (proc == idleproc || proc == initproc)
+    {
+        panic("wait idleproc or initproc.\n");
+    }
+    int exit_code = proc->exit_code;
+    unhash_proc(proc);
+    remove_links(proc);
+    local_intr_restore(intr_flag);
+    if (code_store != NULL)
+    {
+        memcpy(code_store, &exit_code, sizeof(int));
+    }
+    put_kstack(proc);
+    kfree(proc);
+    return 0;
+}
+
+
+//lab5 function4 2413575
+int
+do_exit(int error_code)
+{
+    if (current == idleproc)
+    {
+        panic("idleproc exit.\n");
+    }
+    if (current == initproc)
+    {
+        panic("initproc exit.\n");
+    }
+
+    struct mm_struct *mm = current->mm;
+    if (mm != NULL)
+    {
+        bool intr_flag;
+        local_intr_save(intr_flag);
+        {
+            current->mm = NULL;
+            current->pgdir = boot_pgdir_pa;
+            write_csr(satp, ((uintptr_t)SATP_MODE_SV39 << 60) | PPN(boot_pgdir_pa));
+            flush_tlb();
+        }
+        local_intr_restore(intr_flag);
+        if (mm_count_dec(mm) == 0)
+        {
+            exit_mmap(mm);
+            put_pgdir(mm);
+            mm_destroy(mm);
+        }
+    }
+
+    bool intr_flag;
+    struct proc_struct *proc;
+    local_intr_save(intr_flag);
+    {
+        current->state = PROC_ZOMBIE;
+        current->exit_code = error_code;
+
+        proc = current->parent;
+        if (proc->wait_state == WT_CHILD)
+        {
+            wakeup_proc(proc);
+        }
+        while (current->cptr != NULL)
+        {
+            proc = current->cptr;
+            current->cptr = proc->optr;
+
+            proc->yptr = NULL;
+            if ((proc->optr = initproc->cptr) != NULL)
+            {
+                initproc->cptr->yptr = proc;
+            }
+            proc->parent = initproc;
+            initproc->cptr = proc;
+            if (proc->state == PROC_ZOMBIE)
+            {
+                if (initproc->wait_state == WT_CHILD)
+                {
+                    wakeup_proc(initproc);
+                }
+            }
+        }
+        schedule();
+    }
+    local_intr_restore(intr_flag);
+    panic("do_exit will not return!! %d.\n", current->pid);
+}
+
+int
+do_yield(void)
+{
+    current->need_resched = 1;
+    return 0;
+}
+
+int
+do_kill(int pid)
+{
+    struct proc_struct *proc;
+    bool intr_flag;
+    local_intr_save(intr_flag);
+    if ((proc = find_proc(pid)) != NULL)
+    {
+        if (proc == idleproc || proc == initproc)
+        {
+            local_intr_restore(intr_flag);
+            return -E_INVAL;
+        }
+        if (!(proc->flags & PF_EXITING))
+        {
+            proc->flags |= PF_EXITING;
+            if (proc->wait_state & WT_INTERRUPTED)
+            {
+                wakeup_proc(proc);
+            }
+            local_intr_restore(intr_flag);
+            return 0;
+        }
+        local_intr_restore(intr_flag);
+        return -E_KILLED;
+    }
+    local_intr_restore(intr_flag);
+    return -E_INVAL;
+}
 
 
 #define __KERNEL_EXECVE(name, binary, size) ({           \

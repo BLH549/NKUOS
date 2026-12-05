@@ -76,3 +76,42 @@
 **执行结果**
 
 `hello`、`testbss` 及 exec 探针在临时副本中通过。教师脚本选跑的两项为 20/20，正式整套评分已通过测试注入，链接仍缺少 C 的进程管理实现。细节见 [B spec](资料/B-spec.md)和 [实验报告](report.md)。
+
+## C · 进程复制、退出、让出与等待回收
+
+柯云超，2413575。日期：2026-12-05。
+
+**最终提示词**
+
+```text
+[PROMPT]
+在已合入 A 和 B 的 lab5 分支（基线 4dddef2）上完成分工 C：实现模块三（copy_range、dup_mmap、copy_mm、do_fork）、模块二中的 do_wait 和模块四（do_exit、do_yield、do_kill），核对 copy_thread 与 Lab 4 页表接口，替换所负责处的 YOUR CODE 为学号 2413575，完成全套评分、扩展用例、深度边界探针、GDB 跟踪、现场截图与实验报告汇总。
+
+[RELY]
+- 以 NKUOS-lab5 的 lab5 分支（4dddef2）为基线，参考本地 Lab 5 指导书（练习、进程退出、实验报告要求）及 report/资料/Lab5-任务分工.md、A-spec.md、B-spec.md。
+- 对齐 A 的 trap() 延迟退出与调度边界（PF_EXITING / need_resched）、syscall.c 参数适配，以及 B 的 alloc_proc 初值、load_icode 栈底保护页、init_main 循环 do_wait(0, NULL) 和内存账目检查。
+- 保留 proc_init 与 init_main 独立定义，确保 tools/inject.py 正常注入。
+
+[SPEC]
+1. copy_range 按 PAGE 遍历源页表，缺失 L0 表按 PTSIZE 跳过，跳过未映射的栈保护页；有效页以 (*ptep & PTE_USER) 保留 RV64 R/W/X/U/V 权限，深拷贝时分配新页并复制内容，page_insert 失败立即释放新页；复制可执行页后执行 fence.i；支持 share 标志的共享映射路径。
+2. dup_mmap 遍历父进程 VMA，先 insert_vma_struct 再 copy_range，确保中途 OOM 时上层 exit_mmap 能回收已部分映射的页与中间页表。
+3. copy_mm 区分内核线程（mm==NULL）、共享地址空间（CLONE_VM，仅增 mm_count）和普通用户 fork（lock_mm 保护下 dup_mmap，成功后再 mm_count_inc，失败按 exit_mmap -> put_pgdir -> mm_destroy 回滚）。
+4. do_fork 校验进程上限，按 alloc_proc -> setup_kstack -> copy_mm -> copy_thread 构造子进程，在关中断临界区内复检上限、分配 PID、hash_proc 与 set_links，再 wakeup_proc 返回子 PID；任一步失败按逆序完整释放已分配资源。
+5. do_wait 对非空 code_store 通过 VMA（含栈保护页）与硬件 PTE_V|PTE_U|PTE_W 双重校验，非法返回 -E_INVAL；在关中断临界区内查找目标子进程，找到僵尸态即摘链并在开中断后写回退出码、释放 kstack 与 PCB；仅有存活子进程时置 PROC_SLEEPING 与 WT_CHILD 并 schedule()，醒来若带 PF_EXITING 立即 do_exit(-E_KILLED)；无匹配子进程返回 -E_BAD_PROC。
+6. do_exit 禁止 idleproc/initproc 退出；持有 mm 时先关中断切回 Sv39 boot_pgdir_pa 并 flush_tlb()，mm_count 归零时销毁地址空间；关中断置 PROC_ZOMBIE、记录退出码、唤醒等待中的父进程、将子进程过继给 initproc（遇僵尸孤儿唤醒 initproc），最后 schedule() 永不返回。
+7. do_yield 置 current->need_resched = 1 返回 0；do_kill 在关中断内查找目标，拒绝不存在 PID 及 idle/init（返回 -E_INVAL），置 PF_EXITING 并唤醒带 WT_INTERRUPTED 的睡眠目标，重复 kill 返回 -E_KILLED。
+
+[CHECK]
+1. 核对源码无残留 YOUR CODE，交叉编译通过，运行正式 make grade 验证 13 组官方用例与 3 项教师注入单元测试全绿（130/130）。
+2. 单独运行 exit、badarg、yield、spin、forktest 及扩展用例 forktree、waitkill，以及联调用例 hello、testbss，核对每次均通过 init check memory pass.。
+3. 在独立临时副本中运行深度边界与故障注入探针，验证 CLONE_VM、7 档预算 OOM 回滚零泄漏、非法 code_store、idle/init 防 kill 及僵尸孤儿过继。
+4. 使用 GDB 实际跟踪 exit 的 do_fork -> 子进程 U 态 -> PROC_ZOMBIE -> do_wait 完整生命周期，并采集 hello 首次入 U 态及全组评分截图，汇总完整实验报告。
+```
+
+**AI 回复摘要**
+
+按规格在 `pmm.c`、`vmm.c` 和 `proc.c` 补齐分工 C 的 8 个核心函数并替换为学号 `2413575`，核对 `copy_thread` 与 Lab 4 页表操作无误。实现时显式构造 RV64 Sv39 `satp` 切回 `boot_pgdir_pa`（避开旧版 Sv32 `lsatp()`），将 `do_wait` 查表与入睡合并进同一关中断临界区消除 Lost Wakeup，并在醒来后检测 `PF_EXITING` 保证 `waitkill` 语义正确。评分排查中定位到本地 QEMU 6.2.0 与 SiFive GDB 10.1 无法对未开分页的高地址设软件断点，使用本机默认 QEMU 4.1.1 + GDB 10.1 原生跑通 `make grade`，使用 QEMU 6.2.0 + `gdb-multiarch` 12.1 完成 CSR 与生命周期调试取证。
+
+**执行结果**
+
+正式 `make grade` 13 组官方用例与 3 项教师注入测试全部通过，得分 **130/130**；扩展用例 `forktree`、`waitkill` 及临时副本 8 项深度边界与 OOM 回滚探针全部通过且零物理页/堆字节泄漏；GDB 生命周期与首用户入口跟踪及全部终端截图均已归档。详情见 [C spec](资料/C-spec.md)、[C 实现与验证](资料/C-进程复制与回收.md)及 [实验报告](report.md)。

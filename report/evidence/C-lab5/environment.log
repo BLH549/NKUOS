@@ -1,0 +1,11 @@
+Date: 2026-12-05 18:51:12 +0800
+OS: Linux LAPTOP-644S5K5I 6.6.87.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun  5 18:30:46 UTC 2025 x86_64 x86_64 x86_64 GNU/Linux
+NAME="Ubuntu"
+VERSION="22.04.5 LTS (Jammy Jellyfish)"
+riscv64-unknown-elf-gcc (SiFive GCC-Metal 10.2.0-2020.12.8) 10.2.0
+GNU ld (SiFive Binutils-Metal 2.35.0-2020.12.8) 2.35
+GNU gdb (SiFive GDB-Metal 10.1.0-2020.12.7) 10.1
+GNU gdb (Ubuntu 12.1-0ubuntu1~22.04.2) 12.1
+QEMU emulator version 4.1.1
+QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+Python 3.10.12
