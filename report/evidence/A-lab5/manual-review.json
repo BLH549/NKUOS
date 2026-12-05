@@ -1,0 +1,72 @@
+{
+  "date_utc": "2026-12-05T03:20:43.599672+00:00",
+  "manual_sha256": {
+    "_book\\lab5\\lab5_2_1_exercises.html": "13b3195cc82aeff327447df833612957513c34d5baba804aa3ce068a91cd4ee9",
+    "_book\\lab5\\lab5_3_3_syscall.html": "633d475f8bf70990fbcd8d1d30faf4140e08b580d88ed58847e72f933543db66",
+    "_book\\lab5\\lab5_3_5_trap_process.html": "5bb7d4eac847d461ba7932cfb51a57ab99ae854dbccff51782124b660f9be9d2",
+    "_book\\lab5\\lab5_4_gdb_ecall.html": "dee7dbd1406ad9a9cee1c432e6ab09e5d38b578dfc7a095d9f8b2497cb643451",
+    "_book\\lab5\\lab5_5_lab_requirement.html": "7a037687668a1fab3fe929704522ee6989cba447b63837a4ad8d6db24014c27f"
+  },
+  "checks": [
+    {
+      "item": "模块一的九个 sys_* 与 syscall",
+      "source": "code/kern/syscall/syscall.c",
+      "result": "PASS",
+      "evidence": "host-check.log; qemu-probe.log"
+    },
+    {
+      "item": "a0 编号和结果、a1～a5 参数、完整编号边界与空项",
+      "source": "code/kern/syscall/syscall.c; code/user/libs/syscall.c; code/libs/unistd.h",
+      "result": "PASS",
+      "evidence": "host-check.log; qemu-probe.log"
+    },
+    {
+      "item": "U 态 ECALL 的 epc 前进 4 字节",
+      "source": "code/kern/trap/trap.c",
+      "result": "PASS",
+      "evidence": "原 test_lab5_syscall(); dual-gdb.json"
+    },
+    {
+      "item": "288 字节现场、sscratch、U/S 换栈、SPP 与 sp 最后恢复",
+      "source": "code/kern/trap/trapentry.S; code/kern/trap/trap.h",
+      "result": "PASS",
+      "evidence": "qemu-probe.log; gdb-guest.log; gdb-host.log"
+    },
+    {
+      "item": "用户异常标记退出、恢复外层 tf 后处理退出与调度",
+      "source": "code/kern/trap/trap.c",
+      "result": "PASS",
+      "evidence": "qemu-faultread.log; qemu-badcsr.log; qemu-usersret.log; qemu-userbreak.log"
+    },
+    {
+      "item": "Lab2 初始化与 First-Fit、时钟续订",
+      "source": "code/kern/mm/default_pmm.c; code/kern/mm/pmm.c; code/kern/trap/trap.c",
+      "result": "PASS",
+      "evidence": "qemu-probe.log"
+    },
+    {
+      "item": "当前 Sv39 页表输出与 64 位内核映射权限",
+      "source": "code/kern/mm/pmm.c",
+      "result": "PASS",
+      "evidence": "qemu-pgdir.log; qemu-kernelread64.log"
+    },
+    {
+      "item": "实际用户 ELF 符号、ECALL/SRET 的 TCG 翻译和执行路径",
+      "source": "code/tools/debug_a.py",
+      "result": "PASS",
+      "evidence": "gdb-guest.log; gdb-host.log; qemu-source.log; dual-gdb.json"
+    },
+    {
+      "item": "spec、prompt、修正记录、OS 原理及未涉及内容",
+      "source": "report/资料/A-spec.md; report/资料/A-prompts.md; report/资料/A-系统调用与异常返回.md",
+      "result": "PASS"
+    },
+    {
+      "item": "do_wait/do_execve 的正式用户指针校验、进程操作与全组评分",
+      "source": "code/kern/process/proc.c",
+      "result": "等待 B/C 实现后整合验证",
+      "evidence": "integration-build.log; grade.log"
+    }
+  ],
+  "scope": "A 的实现与接口；完整进程生命周期和评分待 B/C 接入"
+}

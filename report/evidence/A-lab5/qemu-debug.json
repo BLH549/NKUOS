@@ -1,0 +1,18 @@
+{
+  "source": "/home/khy/.cache/nkuos-lab5/qemu/qemu-8.2.2",
+  "binary": "/home/khy/.cache/nkuos-lab5/qemu/qemu-8.2.2/build-nkuos/qemu-system-riscv64",
+  "configure": [
+    "/home/khy/.cache/nkuos-lab5/qemu/qemu-8.2.2/configure",
+    "--target-list=riscv64-softmmu",
+    "--without-default-features",
+    "--enable-tcg",
+    "--enable-fdt=system",
+    "--disable-tools",
+    "--disable-docs",
+    "--enable-debug",
+    "--disable-strip",
+    "--disable-werror"
+  ],
+  "archive_sha256": "847346c1b82c1a54b2c38f6edbd85549edeb17430b7d4d3da12620e2962bc4f3",
+  "version": "QEMU emulator version 8.2.2"
+}

@@ -1,0 +1,13 @@
+{
+  "branch": "lab5",
+  "base_commit": "0b776e1faf0d2623c9ba783e1e8002950292fd0e",
+  "diff_check": "PASS",
+  "runtime_cases": "11/11 PASS",
+  "host_sanitizers": "PASS",
+  "dual_gdb": "PASS",
+  "integration": "link blocked by seven missing B/C process functions",
+  "grade": "injection stopped at missing proc_init",
+  "scope": "A implementation, test drivers and reports; division and local defense notes unchanged",
+  "manual_review": "A implementation and interfaces verified against five guide pages",
+  "recheck_date_utc": "2026-12-05T03:20:43.599672+00:00"
+}

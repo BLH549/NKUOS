@@ -1,0 +1,14 @@
+Runtime source SHA256: all 6 files match the retested image
+Python syntax: check_a.py PASS
+Python syntax: debug_a.py PASS
+Python syntax: prepare_a_qemu.py PASS
+Python syntax: render_a_evidence.py PASS
+report/资料/Lab5-任务分工.md: a1b6a19cb814cf4861618f0186701a432710fc2d4daa9fe7feb96d3e5751683a MATCH
+答辩.md: 361f015837980084bb05579d430a1861860308afa2b122893bdccc1be541c954 MATCH
+答辩准备手册.md: be4f95fce91f916bb7d8b1edec9f46b0188f769feef7ea0d10695a3d89cd5ee6 MATCH
+代码阅读笔记.md: c029c2a18009401cc38f2f642ce5c08f7b7251d7ec79f2c4aaaafcb89e7c9fac MATCH
+Markdown links, fences and wording: A-prompts.md PASS
+Markdown links, fences and wording: A-spec.md PASS
+Markdown links, fences and wording: A-系统调用与异常返回.md PASS
+Markdown links, fences and wording: prompt.md PASS
+Rechecked runtime cases: 11/11 PASS; dual GDB: PASS

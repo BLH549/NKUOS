@@ -1,0 +1,5 @@
+$ make grade
+[lab5 inject] ERROR: Function location is missing or ambiguous: proc_init
+make: *** [Makefile:271: grade] Error 1
+
+[exit 2]

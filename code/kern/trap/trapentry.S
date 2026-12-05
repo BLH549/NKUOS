@@ -68,6 +68,7 @@ _save_context:
     .macro RESTORE_ALL
 
     #lab3：填写你在lab3中实现的代码，并进行修改补充
+    #lab3 function1 2412235: U/S return and sscratch stack convention.
     # Set sscratch to the kernel stack top for the next U-mode trap.
     # S-mode traps use the active stack and require a zero sscratch.
     LOAD t0, 32*REGBYTES(sp)
@@ -123,6 +124,7 @@ __alltraps:
     SAVE_ALL
 
     #lab3:填写你在lab3中实现的代码
+    #lab3 function1 2412235: pass the saved frame to trap(tf).
     mv a0, sp
     jal trap
     # sp should be the same as before "jal trap"

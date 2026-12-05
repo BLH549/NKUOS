@@ -1,0 +1,76 @@
+{
+  "date_utc": "2026-12-05T03:19:31.367275+00:00",
+  "work": "/home/khy/.cache/nkuos-lab5/runs/a-htorkwul",
+  "cases": [
+    {
+      "case": "probe",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "case": "hello",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "case": "pgdir",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "case": "softint",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "case": "badsegment",
+      "passed": true,
+      "exit": -10
+    },
+    {
+      "case": "faultread",
+      "passed": true,
+      "exit": -9
+    },
+    {
+      "case": "faultreadkernel",
+      "passed": true,
+      "exit": -9
+    },
+    {
+      "case": "badcsr",
+      "passed": true,
+      "exit": -9
+    },
+    {
+      "case": "usersret",
+      "passed": true,
+      "exit": -9
+    },
+    {
+      "case": "userbreak",
+      "passed": true,
+      "exit": -9
+    },
+    {
+      "case": "kernelread64",
+      "passed": true,
+      "exit": -9
+    }
+  ],
+  "kernel": "/home/khy/.cache/nkuos-lab5/runs/a-htorkwul/bin/kernel",
+  "user_elf": "/home/khy/.cache/nkuos-lab5/runs/a-htorkwul/obj/__user_lab5_a_probe.out",
+  "user_ecall": 8388862,
+  "kernel_sret": 18446744072637910730,
+  "kernel_entry": 18446744072637910520,
+  "source_sha256": {
+    "kern/syscall/syscall.c": "d2319207a3270f854d081c362e86950e6a8b4d368e087a26cd32b28d1e72685f",
+    "kern/trap/trap.c": "4b1ef800c8e5953287c61cfe97e6668d0e275e70867e2b14de368baa8e94c0e5",
+    "kern/trap/trapentry.S": "0d79d1a3ada7ce2cfb428381e27f6ade4e8380270120e99d5882191be9cb3338",
+    "kern/mm/pmm.c": "04dde5bb0b5125d9c030e2ecb9effc9d4f19b2a0dd5fe2c3633118ab99f8cdee",
+    "kern/mm/default_pmm.c": "130ae4f4ffca356724b4bd34bfc5a1eb23bfc65deb1144ad4ce0d865799d1b6c",
+    "tools/lab5_a_fixture.c": "fc144076f58e9b35db18e380bbae85fc551bbb5821735c22bec6ff36bfc83c84"
+  },
+  "kernel_sha256": "9b84895928e98fdbf639ce99df464db8480a5531030659f443b2b39dc5be109c",
+  "fixture_scope": "test-only launch/ELF driver and B/C observation callbacks; real A syscall/trap/restore code"
+}

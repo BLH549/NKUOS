@@ -1,0 +1,58 @@
++ cc kern/init/init.c
++ cc kern/debug/kmonitor.c
++ cc kern/debug/panic.c
++ cc kern/driver/console.c
++ cc kern/trap/trap.c
++ cc kern/trap/trapentry.S
++ cc kern/mm/default_pmm.c
++ cc kern/mm/kmalloc.c
++ cc kern/mm/pmm.c
++ cc kern/mm/vmm.c
++ cc kern/process/proc.c
++ cc kern/schedule/sched.c
++ cc kern/syscall/syscall.c
++ cc user/libs/initcode.S
++ cc user/libs/panic.c
++ cc user/libs/stdio.c
++ cc user/libs/syscall.c
++ cc user/libs/ulib.c
++ cc user/libs/umain.c
++ cc user/badsegment.c
++ cc user/divzero.c
++ cc user/exit.c
++ cc user/faultread.c
++ cc user/faultreadkernel.c
++ cc user/forktest.c
++ cc user/forktree.c
++ cc user/hello.c
++ cc user/pgdir.c
++ cc user/softint.c
++ cc user/spin.c
++ cc user/testbss.c
++ cc user/waitkill.c
++ cc user/yield.c
+user/testbss.c: In function 'main':
+user/testbss.c:29:13: warning: array subscript 1049600 is above array bounds of 'uint32_t[1048576]' {aka 'unsigned int[1048576]'} [-Warray-bounds=]
+   29 |     bigarray[ARRAYSIZE + 1024] = 0;
+      |     ~~~~~~~~^~~~~~~~~~~~~~~~~~
+user/testbss.c:6:10: note: while referencing 'bigarray'
+    6 | uint32_t bigarray[ARRAYSIZE];
+      |          ^~~~~~~~
++ ld bin/kernel
+riscv64-unknown-elf-ld: obj/kern/init/init.o: in function `kern_init':
+/mnt/e/NKUOS/code/kern/init/init.c:29:(.text.kern_init+0x4c): undefined reference to `proc_init'
+riscv64-unknown-elf-ld: obj/kern/trap/trap.o: in function `trap_dispatch':
+/mnt/e/NKUOS/code/kern/trap/trap.c:192:(.text.trap+0x7a): undefined reference to `do_exit'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_kill':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:46:(.text.sys_kill+0x2): undefined reference to `do_kill'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_yield':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:31:(.text.sys_yield+0x0): undefined reference to `do_yield'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_exec':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:25:(.text.sys_exec+0x8): undefined reference to `do_execve'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_wait':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:21:(.text.sys_wait+0x4): undefined reference to `do_wait'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_fork':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:17:(.text.sys_fork+0xe): undefined reference to `do_fork'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_exit':
+/mnt/e/NKUOS/code/kern/syscall/syscall.c:12:(.text.sys_exit+0x2): undefined reference to `do_exit'
+make: *** [Makefile:172: bin/kernel] Error 1

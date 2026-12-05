@@ -88,6 +88,7 @@ size_t nr_free_pages(void)
 }
 
 //lab2 请补充你在lab2中的代码
+//lab2 function1 2412235: DTB bounds and Page descriptor initialization.
 static void page_init(void) {
     uint64_t mem_base = get_memory_base();
     uint64_t mem_size = get_memory_size();
@@ -611,4 +612,44 @@ static int get_pgtable_items(size_t left, size_t right, size_t start,
         return perm;
     }
     return 0;
+}
+
+//lab5 function1 2412235: read the active Sv39 table for SYS_pgdir.
+static void print_sv39_table(const pte_t *table, uintptr_t base, int level)
+{
+    unsigned shift = PGSHIFT + 9 * level;
+    uintptr_t span = (uintptr_t)1 << shift;
+    for (unsigned i = 0; i < NPTEENTRY; i++) {
+        pte_t pte = table[i];
+        if (!(pte & PTE_V)) {
+            continue;
+        }
+        uintptr_t start = base | ((uintptr_t)i << shift);
+        if (level == 2 && (start & ((uintptr_t)1 << 38))) {
+            start |= ~(((uintptr_t)1 << 39) - 1);
+        }
+        if (pte & (PTE_R | PTE_W | PTE_X)) {
+            cprintf("L%d [0x%016lx,0x%016lx] -> 0x%016lx %c%c%c%c\n",
+                    level, start, start + span - 1, PTE_ADDR(pte),
+                    pte & PTE_R ? 'r' : '-', pte & PTE_W ? 'w' : '-',
+                    pte & PTE_X ? 'x' : '-', pte & PTE_U ? 'u' : '-');
+        } else if (level > 0) {
+            print_sv39_table((const pte_t *)KADDR(PTE_ADDR(pte)), start,
+                             level - 1);
+        } else {
+            cprintf("L0 invalid leaf at 0x%016lx: 0x%016lx\n", start, pte);
+        }
+    }
+}
+
+void print_pgdir(void)
+{
+    uintptr_t satp_value = read_csr(satp);
+    if ((satp_value >> 60) != SATP_MODE_SV39) {
+        cprintf("pgdir: unsupported satp 0x%016lx\n", satp_value);
+        return;
+    }
+    uintptr_t root_pa = (satp_value & (((uintptr_t)1 << 44) - 1)) << PGSHIFT;
+    cprintf("Sv39 pgdir at 0x%016lx\n", root_pa);
+    print_sv39_table((const pte_t *)KADDR(root_pa), 0, 2);
 }

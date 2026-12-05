@@ -1,0 +1,7 @@
+$ make -j4 DEFS=-DDEBUG_GRADE
++ cc kern/process/proc.c
++ cc user/lab5_a_probe.c
++ ld bin/kernel
+riscv64-unknown-elf-objcopy bin/kernel --strip-all -O binary bin/ucore.img
+
+[exit 0]

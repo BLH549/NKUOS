@@ -1,0 +1,215 @@
+
+target/riscv/insn_trans/trans_privileged.c.inc:15
+  15  * more details.
+  16  *
+  17  * You should have received a copy of the GNU General Public License along with
+  18  * this program.  If not, see <http://www.gnu.org/licenses/>.
+  19  */
+  20 
+  21 static bool trans_ecall(DisasContext *ctx, arg_ecall *a)
+  22 {
+  23     /* always generates U-level ECALL, fixed in do_interrupt handler */
+  24     generate_exception(ctx, RISCV_EXCP_U_ECALL);
+  25     return true;
+  26 }
+  27 
+  28 static bool trans_ebreak(DisasContext *ctx, arg_ebreak *a)
+  29 {
+  30     target_ulong    ebreak_addr = ctx->base.pc_next;
+  31     target_ulong    pre_addr = ebreak_addr - 4;
+  32     target_ulong    post_addr = ebreak_addr + 4;
+
+target/riscv/insn_trans/trans_privileged.c.inc:73
+  73 }
+  74 
+  75 static bool trans_sret(DisasContext *ctx, arg_sret *a)
+  76 {
+  77 #ifndef CONFIG_USER_ONLY
+  78     if (has_ext(ctx, RVS)) {
+  79         decode_save_opc(ctx);
+  80         translator_io_start(&ctx->base);
+  81         gen_helper_sret(cpu_pc, tcg_env);
+  82         exit_tb(ctx); /* no chaining */
+  83         ctx->base.is_jmp = DISAS_NORETURN;
+  84     } else {
+  85         return false;
+  86     }
+  87     return true;
+  88 #else
+  89     return false;
+  90 #endif
+  91 }
+  92 
+  93 static bool trans_mret(DisasContext *ctx, arg_mret *a)
+  94 {
+  95 #ifndef CONFIG_USER_ONLY
+  96     decode_save_opc(ctx);
+
+target/riscv/translate.c:232
+ 232 static void gen_update_pc(DisasContext *ctx, target_long diff)
+ 233 {
+ 234     gen_pc_plus_diff(cpu_pc, ctx, diff);
+ 235     ctx->pc_save = ctx->base.pc_next + diff;
+ 236 }
+ 237 
+ 238 static void generate_exception(DisasContext *ctx, int excp)
+ 239 {
+ 240     gen_update_pc(ctx, 0);
+ 241     gen_helper_raise_exception(tcg_env, tcg_constant_i32(excp));
+ 242     ctx->base.is_jmp = DISAS_NORETURN;
+ 243 }
+ 244 
+ 245 static void gen_exception_illegal(DisasContext *ctx)
+ 246 {
+ 247     tcg_gen_st_i32(tcg_constant_i32(ctx->opcode), tcg_env,
+ 248                    offsetof(CPURISCVState, bins));
+ 249     if (ctx->virt_inst_excp) {
+
+target/riscv/op_helper.c:25
+  25 #include "exec/cpu_ldst.h"
+  26 #include "exec/helper-proto.h"
+  27 
+  28 /* Exceptions processing helpers */
+  29 G_NORETURN void riscv_raise_exception(CPURISCVState *env,
+  30                                       uint32_t exception, uintptr_t pc)
+  31 {
+  32     CPUState *cs = env_cpu(env);
+  33     cs->exception_index = exception;
+  34     cpu_loop_exit_restore(cs, pc);
+  35 }
+  36 
+  37 void helper_raise_exception(CPURISCVState *env, uint32_t exception)
+  38 {
+  39     riscv_raise_exception(env, exception, 0);
+  40 }
+  41 
+  42 target_ulong helper_csrr(CPURISCVState *env, int csr)
+  43 {
+  44     /*
+  45      * The seed CSR must be accessed with a read-write instruction. A
+  46      * read-only instruction such as CSRRS/CSRRC with rs1=x0 or CSRRSI/
+  47      * CSRRCI with uimm=0 will raise an illegal instruction exception.
+
+target/riscv/op_helper.c:263
+ 263 
+ 264 target_ulong helper_sret(CPURISCVState *env)
+ 265 {
+ 266     uint64_t mstatus;
+ 267     target_ulong prev_priv, prev_virt;
+ 268 
+ 269     if (!(env->priv >= PRV_S)) {
+ 270         riscv_raise_exception(env, RISCV_EXCP_ILLEGAL_INST, GETPC());
+ 271     }
+ 272 
+ 273     target_ulong retpc = env->sepc;
+ 274     if (!riscv_has_ext(env, RVC) && (retpc & 0x3)) {
+ 275         riscv_raise_exception(env, RISCV_EXCP_INST_ADDR_MIS, GETPC());
+ 276     }
+ 277 
+ 278     if (get_field(env->mstatus, MSTATUS_TSR) && !(env->priv >= PRV_M)) {
+ 279         riscv_raise_exception(env, RISCV_EXCP_ILLEGAL_INST, GETPC());
+ 280     }
+ 281 
+ 282     if (env->virt_enabled && get_field(env->hstatus, HSTATUS_VTSR)) {
+ 283         riscv_raise_exception(env, RISCV_EXCP_VIRT_INSTRUCTION_FAULT, GETPC());
+ 284     }
+ 285 
+ 286     mstatus = env->mstatus;
+ 287     prev_priv = get_field(mstatus, MSTATUS_SPP);
+ 288     mstatus = set_field(mstatus, MSTATUS_SIE,
+ 289                         get_field(mstatus, MSTATUS_SPIE));
+ 290     mstatus = set_field(mstatus, MSTATUS_SPIE, 1);
+ 291     mstatus = set_field(mstatus, MSTATUS_SPP, PRV_U);
+ 292     if (env->priv_ver >= PRIV_VERSION_1_12_0) {
+ 293         mstatus = set_field(mstatus, MSTATUS_MPRV, 0);
+ 294     }
+ 295     env->mstatus = mstatus;
+ 296 
+ 297     if (riscv_has_ext(env, RVH) && !env->virt_enabled) {
+ 298         /* We support Hypervisor extensions and virtulisation is disabled */
+ 299         target_ulong hstatus = env->hstatus;
+ 300 
+ 301         prev_virt = get_field(hstatus, HSTATUS_SPV);
+ 302 
+ 303         hstatus = set_field(hstatus, HSTATUS_SPV, 0);
+ 304 
+ 305         env->hstatus = hstatus;
+ 306 
+ 307         if (prev_virt) {
+ 308             riscv_cpu_swap_hypervisor_regs(env);
+ 309         }
+ 310 
+ 311         riscv_cpu_set_virt_enabled(env, prev_virt);
+ 312     }
+ 313 
+ 314     riscv_cpu_set_mode(env, prev_priv);
+ 315 
+ 316     return retpc;
+ 317 }
+ 318 
+
+target/riscv/cpu_helper.c:1631
+1631 void riscv_cpu_do_interrupt(CPUState *cs)
+1632 {
+1633 #if !defined(CONFIG_USER_ONLY)
+1634 
+1635     RISCVCPU *cpu = RISCV_CPU(cs);
+1636     CPURISCVState *env = &cpu->env;
+1637     bool write_gva = false;
+1638     uint64_t s;
+1639 
+1640     /*
+1641      * cs->exception is 32-bits wide unlike mcause which is XLEN-bits wide
+1642      * so we mask off the MSB and separate into trap type and cause.
+1643      */
+1644     bool async = !!(cs->exception_index & RISCV_EXCP_INT_FLAG);
+1645     target_ulong cause = cs->exception_index & RISCV_EXCP_INT_MASK;
+1646     uint64_t deleg = async ? env->mideleg : env->medeleg;
+1647     bool s_injected = env->mvip & (1 << cause) & env->mvien &&
+1648         !(env->mip & (1 << cause));
+1649     bool vs_injected = env->hvip & (1 << cause) & env->hvien &&
+1650         !(env->mip & (1 << cause));
+1651     target_ulong tval = 0;
+1652     target_ulong tinst = 0;
+
+target/riscv/cpu_helper.c:1752
+1752                 if (cause == IRQ_VS_TIMER || cause == IRQ_VS_SOFT ||
+1753                     cause == IRQ_VS_EXT) {
+1754                     cause = cause - 1;
+1755                 }
+1756                 write_gva = false;
+1757             } else if (env->virt_enabled) {
+1758                 /* Trap into HS mode, from virt */
+1759                 riscv_cpu_swap_hypervisor_regs(env);
+1760                 env->hstatus = set_field(env->hstatus, HSTATUS_SPVP,
+1761                                          env->priv);
+1762                 env->hstatus = set_field(env->hstatus, HSTATUS_SPV, true);
+1763 
+1764                 htval = env->guest_phys_fault_addr;
+1765 
+1766                 riscv_cpu_set_virt_enabled(env, 0);
+1767             } else {
+1768                 /* Trap into HS mode */
+1769                 env->hstatus = set_field(env->hstatus, HSTATUS_SPV, false);
+1770                 htval = env->guest_phys_fault_addr;
+1771             }
+1772             env->hstatus = set_field(env->hstatus, HSTATUS_GVA, write_gva);
+1773         }
+1774 
+1775         s = env->mstatus;
+1776         s = set_field(s, MSTATUS_SPIE, get_field(s, MSTATUS_SIE));
+1777         s = set_field(s, MSTATUS_SPP, env->priv);
+1778         s = set_field(s, MSTATUS_SIE, 0);
+1779         env->mstatus = s;
+1780         env->scause = cause | ((target_ulong)async << (TARGET_LONG_BITS - 1));
+1781         env->sepc = env->pc;
+1782         env->stval = tval;
+1783         env->htval = htval;
+1784         env->htinst = tinst;
+1785         env->pc = (env->stvec >> 2 << 2) +
+1786                   ((async && (env->stvec & 3) == 1) ? cause * 4 : 0);
+1787         riscv_cpu_set_mode(env, PRV_S);
+1788     } else {
+1789         /* handle the trap in M-mode */
+1790         if (riscv_has_ext(env, RVH)) {
+1791             if (env->virt_enabled) {

@@ -22,10 +22,6 @@
 static void print_ticks()
 {
     cprintf("%d ticks\n", TICK_NUM);
-#ifdef DEBUG_GRADE
-    cprintf("End of Test.\n");
-    panic("EOT: kernel seems ok.");
-#endif
 }
 
 /* idt_init - initialize IDT to each of the entry points in kern/trap/vectors.S */
@@ -157,8 +153,16 @@ static void interrupt_handler(struct trapframe *tf)
     }
 }
 
-static void exception_handler(struct trapframe *tf)
+//lab5 function1 2412235
+void exception_handler(struct trapframe *tf)
 {
+    if (tf->cause == CAUSE_USER_ECALL) {
+        /* ECALL is always a 32-bit instruction, including with RVC enabled. */
+        tf->epc += 4;
+        syscall();
+        return;
+    }
+
     if (trap_in_kernel(tf) &&
         (tf->cause == CAUSE_ILLEGAL_INSTRUCTION || tf->cause == CAUSE_BREAKPOINT)) {
         cprintf("%s at 0x%016lx\n",
@@ -170,10 +174,11 @@ static void exception_handler(struct trapframe *tf)
         return;
     }
 
-    //lab5 function1 YOUR CODE update exception_handler
     print_trapframe(tf);
     if (!trap_in_kernel(tf) && current != NULL) {
-        do_exit(-E_KILLED);
+        /* trap() handles the deferred exit at the outer user-return boundary. */
+        current->flags |= PF_EXITING;
+        return;
     }
     panic("unhandled exception");
 }

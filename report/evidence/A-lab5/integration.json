@@ -1,0 +1,13 @@
+{
+  "returncode": 2,
+  "undefined_symbols": [
+    "do_execve",
+    "do_exit",
+    "do_fork",
+    "do_kill",
+    "do_wait",
+    "do_yield",
+    "proc_init"
+  ],
+  "scope": "unmodified B/C process implementation is required for the complete kernel"
+}

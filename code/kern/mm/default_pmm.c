@@ -4,6 +4,7 @@
 #include <default_pmm.h>
 
 //lab2 请补充你在lab2中的代码
+//lab2 function2-1 2412235: migrated First-Fit allocator.
 free_area_t free_area;
 
 #define free_list (free_area.free_list)
