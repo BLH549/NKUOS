@@ -178,28 +178,28 @@ int mm_map(struct mm_struct *mm, uintptr_t addr, size_t len, uint32_t vm_flags,
 
     assert(mm != NULL);
 
-    int ret = -E_INVAL;
-
-    struct vma_struct *vma;
-    if ((vma = find_vma(mm, start)) != NULL && end > vma->vm_start)
-    {
-        goto out;
+    list_entry_t *list = &mm->mmap_list;
+    for (list_entry_t *le = list_next(list); le != list; le = list_next(le)) {
+        struct vma_struct *existing = le2vma(le, list_link);
+        if (existing->vm_start >= end) {
+            break;
+        }
+        if (start < existing->vm_end) {
+            return -E_INVAL;
+        }
     }
-    ret = -E_NO_MEM;
 
-    if ((vma = vma_create(start, end, vm_flags)) == NULL)
+    struct vma_struct *vma = vma_create(start, end, vm_flags);
+    if (vma == NULL)
     {
-        goto out;
+        return -E_NO_MEM;
     }
     insert_vma_struct(mm, vma);
     if (vma_store != NULL)
     {
         *vma_store = vma;
     }
-    ret = 0;
-
-out:
-    return ret;
+    return 0;
 }
 
 //lab5 function3 YOUR CODE 

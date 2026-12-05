@@ -1,0 +1,4 @@
+riscv64-unknown-elf-gcc (g1b306039ac4) 15.1.0
+GNU ld (GNU Binutils) 2.45
+GNU gdb (GDB) 16.3.90.20250610-git
+QEMU emulator version 7.0.0

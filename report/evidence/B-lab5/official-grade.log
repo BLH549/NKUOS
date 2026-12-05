@@ -1,0 +1,38 @@
+make: Entering directory '/tmp/nku-lab5-b-formal.eKDQn5'
+tar: ./grade-copy/user/divzero.c: file changed as we read it
+tar: ./grade-copy: file changed as we read it
+lab5 injection complete
+user/testbss.c: In function 'main':
+user/testbss.c:29:13: warning: array subscript 1049600 is above array bounds of 'uint32_t[1048576]' {aka 'unsigned int[1048576]'} [-Warray-bounds=]
+   29 |     bigarray[ARRAYSIZE + 1024] = 0;
+      |     ~~~~~~~~^~~~~~~~~~~~~~~~~~
+user/testbss.c:6:10: note: while referencing 'bigarray'
+    6 | uint32_t bigarray[ARRAYSIZE];
+      |          ^~~~~~~~
+riscv64-unknown-elf-ld: obj/kern/trap/trap.o: in function `trap_dispatch':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/trap/trap.c:197:(.text.trap+0x76): undefined reference to `do_exit'
+riscv64-unknown-elf-ld: obj/kern/process/entry.o: in function `kernel_thread_entry':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/process/entry.S:12:(.text+0xa): undefined reference to `do_exit'
+riscv64-unknown-elf-ld: obj/kern/process/proc.o: in function `kernel_thread':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/process/proc.c:319:(.text.kernel_thread+0x40): undefined reference to `do_fork'
+riscv64-unknown-elf-ld: obj/kern/process/proc.o: in function `init_main':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/process/proc.c:623:(.text.init_main+0x3c): undefined reference to `do_wait'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_kill':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/syscall/syscall.c:46:(.text.sys_kill+0x2): undefined reference to `do_kill'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_yield':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/syscall/syscall.c:31:(.text.sys_yield+0x0): undefined reference to `do_yield'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_wait':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/syscall/syscall.c:21:(.text.sys_wait+0x4): undefined reference to `do_wait'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_fork':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/syscall/syscall.c:17:(.text.sys_fork+0xe): undefined reference to `do_fork'
+riscv64-unknown-elf-ld: obj/kern/syscall/syscall.o: in function `sys_exit':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/syscall/syscall.c:12:(.text.sys_exit+0x2): undefined reference to `do_exit'
+riscv64-unknown-elf-ld: obj/kern/test/test_lab5.o: in function `test_lab5_process_control':
+/tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/test/test_lab5.c:42:(.text.test_lab5_process_control+0x14): undefined reference to `do_yield'
+riscv64-unknown-elf-ld: /tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/test/test_lab5.c:56:(.text.test_lab5_process_control+0x2a): undefined reference to `do_kill'
+riscv64-unknown-elf-ld: /tmp/nku-lab5-b-formal.eKDQn5/grade-copy/kern/test/test_lab5.c:57:(.text.test_lab5_process_control+0x3c): undefined reference to `do_wait'
+gmake[1]: *** [Makefile:174: bin/kernel] Error 1
+gmake[1]: Entering directory '/tmp/nku-lab5-b-formal.eKDQn5/grade-copy' + cc kern/init/entry.S + cc kern/init/init.c + cc kern/libs/readline.c + cc kern/libs/stdio.c + cc kern/debug/kdebug.c + cc kern/debug/kmonitor.c + cc kern/debug/panic.c + cc kern/driver/clock.c + cc kern/driver/console.c + cc kern/driver/dtb.c + cc kern/driver/intr.c + cc kern/driver/picirq.c + cc kern/trap/trap.c + cc kern/trap/trapentry.S + cc kern/mm/default_pmm.c + cc kern/mm/kmalloc.c + cc kern/mm/pmm.c + cc kern/mm/vmm.c + cc kern/process/entry.S + cc kern/process/proc.c + cc kern/process/switch.S + cc kern/schedule/sched.c + cc kern/syscall/syscall.c + cc kern/test/test_lab5.c + cc libs/hash.c + cc libs/printfmt.c + cc libs/rand.c + cc libs/string.c + cc user/badarg.c + cc user/libs/initcode.S + cc user/libs/panic.c + cc user/libs/stdio.c + cc user/libs/syscall.c + cc user/libs/ulib.c + cc user/libs/umain.c + cc user/badsegment.c + cc user/divzero.c + cc user/exit.c + cc user/faultread.c + cc user/faultreadkernel.c + cc user/forktest.c + cc user/forktree.c + cc user/hello.c + cc user/pgdir.c + cc user/softint.c + cc user/spin.c + cc user/testbss.c + cc user/waitkill.c + cc user/yield.c + ld bin/kernel gmake[1]: Leaving directory '/tmp/nku-lab5-b-formal.eKDQn5/grade-copy'
+badsegment:              gmake build-badsegment failed
+make: *** [Makefile:271: grade] Error 1
+make: Leaving directory '/tmp/nku-lab5-b-formal.eKDQn5'

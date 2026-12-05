@@ -1,0 +1,18 @@
+0x0000000000001000 in ?? ()
+sending: Qqemu.PhyMemMode:1
+received: "OK"
+Hardware assisted breakpoint 1 at 0x800020
+
+Breakpoint 1, 0x0000000000800020 in ?? ()
+First ELF: PC=0x800020 SP=0x80000000 sscratch=0xffffffffc04ad000 SATP=0x80000000000804ad pid=2
+$1 = 0x0
+First ELF text PTE flags=0x1b
+First ELF stack PTE flags=0x17
+First ELF guard PTE=0
+Hardware assisted breakpoint 2 at 0x900000
+
+Breakpoint 2, 0x0000000000900000 in ?? ()
+Replacement ELF: PC=0x900000 SP=0x80000000 sscratch=0xffffffffc04ad000 SATP=0x80000000000805b3 pid=2
+$2 = 0x0
+Old ELF text PTE after exec=0
+[Inferior 1 (process 1) detached]

@@ -4,6 +4,11 @@
 #include <defs.h>
 
 #define ELF_MAGIC   0x464C457FU         // "\x7FELF" in little endian
+#define ELF_CLASS64 2
+#define ELF_DATA_LSB 1
+#define ELF_VERSION_CURRENT 1
+#define ELF_ET_EXEC 2
+#define ELF_EM_RISCV 243
 
 /* file header */
 struct elfhdr {
