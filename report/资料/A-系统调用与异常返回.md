@@ -261,7 +261,9 @@ break helper_sret if env->priv == 1 && env->sepc == 0x800102
 
 宿主暂停期间时钟仍可积累待处理事件。最终用户断点的 scause 为 `0x8000000000000005`，而本次 ECALL 入口和 SRET helper 的 scause 均为 8。scause 保存最近一次陷入原因，SRET 不清空它，因此最终断点还记录了其间发生的定时中断。完整原始状态保存在 [dual-gdb.json](../evidence/A-lab5/dual-gdb.json)。
 
-![ECALL 与 SRET 的双 GDB 实测状态](../images/A-02-dual-gdb.png)
+下图是另一次使用 `hello` 重新采集的双 GDB 窗口。右侧显示 `ecall` 前在 `0x8000a8` 的用户态、进入 `__alltraps` 后的内核态，以及返回 `0x8000ac` 后的用户态。左侧显示 QEMU 运行时的异常处理和 `helper_sret` 停点。上文的翻译断点和地址对应原先的探针用例。
+
+![hello 的 ECALL 与 SRET 双 GDB 现场](../images/A-02-dual-gdb.png)
 
 ### 7.5 调试中遇到的问题
 

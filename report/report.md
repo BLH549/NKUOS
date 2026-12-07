@@ -18,6 +18,8 @@
 | RISC-V 工具链 | `riscv64-unknown-elf-gcc` | `riscv64-unknown-elf-gcc 15.1.0` | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` |
 | QEMU / GDB | QEMU 8.x / GDB 15.x | QEMU 7.0.0 / GDB 16.3 | `make grade`：QEMU 4.1.1 + GDB 10.1；CSR 调试：QEMU 6.2.0 + `gdb-multiarch 12.1` |
 
+本报告中的终端截图在 WSL Ubuntu 中重新构建并运行提交 `7ee4f2f`，使用 QEMU 8.2.2 和 GDB 采集。双 GDB 截图左侧调试 QEMU，右侧调试 QEMU 中运行的 uCore。其他截图左侧是 QEMU 输出，右侧是调试 uCore 的 GDB。
+
 ---
 
 ## 二、章节整体逻辑线
@@ -65,13 +67,13 @@ A 完成了模块一的九个系统调用适配、完整 64 位编号校验、U 
 - **系统调用分发与 ABI**：沿用框架约定（`a0` 传调用号与返回值，`a1~a5` 传参），`syscall()` 先按完整 64 位检查 `number < NUM_SYSCALLS && syscalls[number] != NULL`，防止高 32 位非零的非法编号截断误命中；结果按有符号 `int` 符号扩展写回 `tf->gpr.a0`。`exception_handler()` 对 `CAUSE_USER_ECALL` 先将 `tf->epc += 4` 再分发，保证父子进程返回后都从 `ecall` 下一条指令继续。
 - **用户异常延迟退出与嵌套保护**：`trap()` 暂存外层 `current->tf`，保证系统调用内嵌套 S 态调试异常不会破坏外层用户现场；非法用户访存/指令等异常打印现场后置位 `PF_EXITING`，由外层 `trap()` 在返回 U 态边界统一调用 `do_exit(-E_KILLED)`。
 
-![A 的系统调用、异常与探针验证结果](images/A-01-checks.png)
+A 模块另验证了 1019 个非法系统调用编号、64 位参数与寄存器现场保持，以及 11 组 QEMU 异常和系统调用用例。 [验证记录](evidence/A-lab5/verification.json)
 
-*图 1　A 模块宿主侧适配检查（1019 个非法编号、64 位参数与寄存器现场保持）及 11 组 QEMU 异常/系统调用用例验证汇总。*
+![hello 的 ECALL 和 SRET 双 GDB 实际停点](images/A-02-dual-gdb.png)
 
-![A 的 ECALL 与 SRET 双重 GDB 翻译与执行轨迹](images/A-02-dual-gdb.png)
+*图 1　`hello` 第一次调用 `putc` 的双 GDB 现场。执行 `ecall` 前，右侧显示 `pc=0x8000a8`、`priv=0`（用户态），`a0=30` 是系统调用号，`a1=72` 是字符 `H`。进入 `__alltraps` 后，`priv=1`（内核态）、`scause=8`（用户态环境调用），`sepc` 保存 `ecall` 地址。执行 `sret` 后，`priv` 回到 `0`，`pc=0x8000ac` 指向下一条用户指令，`a0=0` 是内核返回值。*
 
-*图 2　双重 GDB 观测到的 `ecall`（U→S，PC `0x8000fe` → `0xffffffffc0200df8`）与 `sret`（S→U，返回 `0x800102`、`a0=73`）的 TCG 翻译与运行态状态变迁。*
+QEMU 的 TCG 翻译在 `target/riscv/insn_trans/trans_privileged.c.inc` 将 `ecall` 转成触发异常的操作，将 `sret` 转成对 `helper_sret` 的调用。运行时，图中左侧先停在 `cpu_helper.c:1781` 的 `riscv_cpu_do_interrupt`。QEMU 将用户 PC 保存到 `sepc`，设置 `scause` 和 `sstatus`，然后切到 S 态并跳到 `stvec` 指定的入口。uCore 完成调用后把返回地址推进 4 字节，左侧第二次停在 `op_helper.c:269` 的 `helper_sret`。该函数按 `sstatus.SPP` 恢复特权级，并将 `sepc` 作为返回 PC。 [翻译阶段的断点与源码位置](资料/A-系统调用与异常返回.md) · [早期双 GDB 调试记录](evidence/A-lab5/dual-gdb.json)
 
 ---
 
@@ -104,19 +106,19 @@ A 完成了模块一的九个系统调用适配、完整 64 位编号校验、U 
 
 ### 4.4 联调合入后的正式运行取证
 
-合入 C 后，在正式工作区实测 `hello`、`testbss` 及 GDB 首次用户入口（原始日志见 [qemu-hello.log](evidence/C-lab5/qemu-hello.log)、[qemu-testbss.log](evidence/C-lab5/qemu-testbss.log)、[gdb-first-user.log](evidence/C-lab5/gdb-first-user.log)，B 阶段独立探针见 [evidence/B-lab5](evidence/B-lab5/)）：
+分别构建 `hello` 和 `testbss`，用 QEMU 运行并在 GDB 中停在内核监控器 `kmonitor`，保留此前的串口输出。另一次运行在 `hello` 的用户入口暂停，检查特权级和寄存器。 [hello 日志](evidence/C-lab5/qemu-hello.log) · [testbss 日志](evidence/C-lab5/qemu-testbss.log) · [首次进入用户态记录](evidence/C-lab5/gdb-first-user.log)
 
 ![合入 C 后正式运行 hello 的 QEMU 串口输出](images/B-01a-hello.png)
 
-*图 3　`make build-hello && make qemu` 正式运行输出：PMM/VMM/SLOB 自检通过，PID 2 输出 `hello pass.`，退出后 `init_main` 完成回收并通过 `init check memory pass.`。*
+*图 2　QEMU 实际运行 `hello`。PID 2 输出 `hello pass.`，退出后 `init_main` 完成回收并输出 `init check memory pass.`。*
 
 ![合入 C 后正式运行 testbss 的 QEMU 串口输出](images/B-01b-testbss.png)
 
-*图 4　`make build-testbss && make qemu` 正式运行输出：4 MiB BSS 清零与读写校验通过，随后越界写入 `0x00c02000` 触发 U 态存储缺页（`cause = 0x0000000f`），内核终止该进程并由 `init_main` 完整回收内存。*
+*图 3　QEMU 实际运行 `testbss`。4 MiB BSS 清零与读写校验通过后，越界写入 `0x00c02000` 触发用户态存储缺页（`cause=0xf`）。内核终止进程，`init_main` 的回收检查通过。*
 
 ![GDB 停在首个用户程序入口 0x800020 的现场](images/B-02-gdb.png)
 
-*图 5　GDB 硬件断点命中 `hello` 首个用户入口 `0x800020`：`sp = 0x80000000`（`USTACKTOP`）、`$priv = 0x0`（U 态）、`$satp = 0x80000000000804b1`（Sv39 用户独立根页表）、`$sscratch = 0xffffffffc04b1000`（内核栈顶）。*
+*图 4　GDB 硬件断点命中 `hello` 的用户入口 `0x800020`。`priv=0` 确认 CPU 已进入用户态，`sp=0x80000000` 指向用户栈顶，`satp` 指向 Sv39 用户页表，`sscratch` 保存内核栈顶。*
 
 `make build-exectest` 后运行 `make qemu`，验证用户库的 `exec` 能拒绝非法地址和畸形 ELF，且原程序可以继续。传入合法 ELF 时，子进程从新入口执行，检查 BSS 已清零，并用退出码把自己的 PID 交回父进程。父进程确认该 PID 和 `fork` 返回的一致。 [exec 测试源码](../code/user/exectest.c) · [串口日志](evidence/extensions/qemu-exectest.log)
 
@@ -178,19 +180,11 @@ A 完成了模块一的九个系统调用适配、完整 64 位编号校验、U 
 | `forktree`（扩展） | 深度 4 二叉树共 31 个进程，父进程先退触发多层孤儿过继给 `initproc` | 31 个节点全部输出，`init check memory pass.` | [qemu-forktree.log](evidence/C-lab5/qemu-forktree.log) |
 | `waitkill`（扩展） | 父进程阻塞在 `waitpid(pid1)` 时被 `child 2` 杀死唤醒并退出，孤儿 `child 1/2` 过继回收 | `kill parent ok.`、`kill child1 ok.`、`init check memory pass.` | [qemu-waitkill.log](evidence/C-lab5/qemu-waitkill.log) |
 | C 深度边界与故障注入探针（8 项） | `CLONE_VM` 引用计数、7 档剩余页预算（0~8 页）OOM 回滚零泄漏、只读/保护页 `code_store` 拒绝、idle/init 防 kill、僵尸孤儿过继 | 8 项全部 PASS，空闲物理页与 SLOB 堆字节零泄漏 | [c-probe.log](evidence/C-lab5/c-probe.log) |
-| GDB 生命周期跟踪 | 实时观察 `exit` 中父子独立 `pgdir`、子进程 `a0=0`、`PROC_ZOMBIE` 时 `mm=0/kstack!=0` 与 `do_wait` 回收 | 父 `pgdir=0x804b1000` / 子 `pgdir=0x805b9000`，僵尸态 `pgdir=0x8020a000`、`kstack=0xffffffffc05b7000`，回收后 `*0x7fffffdc=0xfffefc7c` | [gdb-c-lifecycle.log](evidence/C-lab5/gdb-c-lifecycle.log) |
-
-![C 模块五组核心用户程序实测串口输出](images/C-01-fork-exit-spin.png)
-
-*图 6　C 模块核心五组用例（`exit`、`badarg`、`yield`、`spin`、`forktest`）在 QEMU 中的实际运行输出，均通过 `init check memory pass.`。*
-
-![C 模块扩展用例 forktree、waitkill 与深度边界探针输出](images/C-02-tree-waitkill-probe.png)
-
-*图 7　扩展用例 `forktree`（31 节点进程树与孤儿回收）、`waitkill`（睡眠等待被 kill 中断退出）及临时副本 8 项深度边界/OOM 回滚探针实测通过画面。*
+| GDB 生命周期跟踪 | 实时观察 `exit` 中父子页表、子进程的 `fork` 返回值、僵尸态及父进程回收 | 父子 `pgdir` 不同，子进程的 `a0=0`。进入 `PROC_ZOMBIE` 时 `mm=0` 且仍有内核栈。父进程 `do_wait` 成功后读回 `0xfffefc7c` | [gdb-c-lifecycle.log](evidence/C-lab5/gdb-c-lifecycle.log) |
 
 ![GDB 跟踪 exit 进程复制、僵尸态与父进程回收全过程](images/C-03-gdb-lifecycle.png)
 
-*图 8　GDB 实测 `user/exit` 完整生命周期：父进程 `pgdir=0x804b1000` 调用 `do_fork` 创建独立 `pgdir=0x805b9000`、`a0=0` 的子进程；子进程在 `do_exit` 中释放 `mm`（`0x0`）并切回 `boot_pgdir_pa`（`0x8020a000`）进入 `PROC_ZOMBIE` 且保留 `kstack`；父进程在 `do_wait` 中回收内核栈与 PCB，并将退出码 `0xfffefc7c` 写回用户栈 `0x7fffffdc`。*
+*图 5　`exit` 的 GDB 生命周期现场。`do_fork` 返回子进程 PID 3，父子 `pgdir` 不同，子进程保存的 `a0=0`。子进程在 `do_exit` 中进入 `PROC_ZOMBIE`，此时 `mm` 已清空，内核栈仍在。父进程 `do_wait` 返回 0，子进程从父进程的子链表摘除，用户栈中的退出码为 `0xfffefc7c`。*
 
 ---
 
@@ -203,11 +197,7 @@ cd code
 make clean && make grade
 ```
 
-全部 13 组用例的 `-check result` 与 `-check output` 均返回 `OK`，总分 **130/130**（完整日志见 [make-grade.log](evidence/C-lab5/make-grade.log)）：
-
-![全组集成后正式 make grade 满分 130/130 截图](images/grade-total-score.png)
-
-*图 9　合入 A、B、C 全部代码后执行正式 `make grade` 的评分现场：13 组官方用例与 3 项教师注入单元测试全部 OK，`Total Score: 130/130`。*
+13 组官方用例及 3 项教师注入单元测试通过。评分脚本记录 `Total Score: 130/130`。 [完整评分日志](evidence/C-lab5/make-grade.log)
 
 包含 COW 与用户态 `exec` 的代码通过了同一评分脚本，得分 **130/130**。该次验证使用 QEMU 7.0.0 的指令计时模式，避免 `forktest` 中多个子进程逐字符输出时交错影响文本匹配。除 `divzero.c` 使用 GCC 11.4 生成硬件除法指令外，其余文件使用 GCC 15.1。 [评分日志](evidence/extensions/grade.log)
 
@@ -266,6 +256,10 @@ make clean && make grade
 Linux 的 Dirty COW 说明，写权限检查与实际更新的页表项如果因并发而不一致，原本只读的映射也可能被写入。本实验在单核上让权限检查、页表更新和内核写回在同一关中断区间内完成。测试检查了原只读页权限和父子进程的数据隔离。 [NVD 漏洞说明](https://nvd.nist.gov/vuln/detail/cve-2016-5195)
 
 运行 `make build-cowtest` 和 `make qemu` 可复现用户态用例。用 `make debug` 启动时，可按 [GDB 检查脚本](../code/tools/cowtest.gdb) 中的命令查看页表。
+
+![cowtest 的实际 QEMU 输出与 GDB 页表检查](images/COW-01-gdb.png)
+
+*图 6　`cowtest` 的 QEMU 和 GDB 现场。`fork` 后父子共享物理页号（PPN）`0x804d8`，写权限 `W=0`、`COW=1`。父进程首次写入该页后，PPN 变为 `0x805e9`，`W=1`、`COW=0`。只剩一个映射时，另一处写入沿用原页 `0x804d7`。`waitpid` 写回退出码时，也为父进程的写入目标换到新页。串口最终输出 `cowtest pass.` 和 `init check memory pass.`。*
 
 | 验证项 | 观察结果 |
 | --- | --- |

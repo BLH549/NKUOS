@@ -23,9 +23,9 @@
 
 ## AB 截图采集
 
-正式截图暂缓，等 C 合入并完成整组联调后，在现场运行的 QEMU 和 GDB 窗口采集。A 的[系统调用检查](../images/A-01-checks.png)和[双重 GDB](../images/A-02-dual-gdb.png)是实测日志摘录图，可作为辅助材料。B 的临时联调结果以原始日志保留。
+合入 C 后，已从实际运行的 QEMU 和 GDB 窗口采集下列三张截图。 [实验报告](../report.md#44-联调合入后的正式运行取证)
 
-| 建议文件名 | 正式运行时保留的画面 |
+| 截图文件 | 实际采集的画面 |
 | --- | --- |
 | `B-01a-hello.png` | QEMU 串口中的 `hello pass.` 和 `init check memory pass.`。 |
 | `B-01b-testbss.png` | QEMU 串口中的 `testbss may pass.`、越界写触发的 `cause 0xf`，以及内存回收检查。 |
