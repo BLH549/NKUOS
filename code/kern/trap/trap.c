@@ -19,30 +19,32 @@
 
 #define TICK_NUM 100
 
+/* 打印定时中断的周期性计数提示。 */
 static void print_ticks()
 {
     cprintf("%d ticks\n", TICK_NUM);
 }
 
-/* idt_init - initialize IDT to each of the entry points in kern/trap/vectors.S */
+/* 安装 S 态 trap 的入口并初始化内核访问用户数据所需的状态。 */
 void idt_init(void)
 {
     extern void __alltraps(void);
-    /* Set sscratch register to 0, indicating to exception vector that we are
-     * presently executing in the kernel */
+    /* 内核执行期间用 sscratch=0 表示下次陷入沿用当前内核栈。 */
     write_csr(sscratch, 0);
-    /* Set the exception vector address */
+    /* stvec 指向统一的汇编入口，先保存现场，再根据 scause 分发。 */
     write_csr(stvec, &__alltraps);
-    /* Allow kernel to access user memory */
+    /* SUM 允许 S 态读写有相应权限的用户页，供系统调用检查后访问缓冲区。 */
     set_csr(sstatus, SSTATUS_SUM);
 }
 
-/* trap_in_kernel - test if trap happened in kernel */
+/* 检查帧中的 SPP，判断陷入前是 S 态还是 U 态。
+ * 进入处理函数时 CPU 已在 S 态，须以保存的现场为准。 */
 bool trap_in_kernel(struct trapframe *tf)
 {
     return (tf->status & SSTATUS_SPP) != 0;
 }
 
+/* 输出整份 trapframe，供异常定位与 GDB 观测交叉核对。 */
 void print_trapframe(struct trapframe *tf)
 {
     cprintf("trapframe at %p\n", tf);
@@ -54,6 +56,7 @@ void print_trapframe(struct trapframe *tf)
     cprintf("  cause    0x%08x\n", tf->cause);
 }
 
+/* 逐个输出保存的通用寄存器，尤其便于检查用户 sp 和系统调用参数。 */
 void print_regs(struct pushregs *gpr)
 {
     cprintf("  zero     0x%08x\n", gpr->zero);
@@ -93,6 +96,7 @@ void print_regs(struct pushregs *gpr)
 extern struct mm_struct *check_mm_struct;
 
 //lab3 请补充你在lab3中的代码
+/* 根据保存的中断原因分发异步事件。时钟路径预约下一次 tick 并请求调度。 */
 static void interrupt_handler(struct trapframe *tf)
 {
     uintptr_t cause = tf->cause & ~((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1));
@@ -115,6 +119,7 @@ static void interrupt_handler(struct trapframe *tf)
         break;
     case IRQ_S_TIMER:
         clock_set_next_event(); /* SBI 定时事件是一次性的，须预约下一次。 */
+        /* 时钟中断只提交调度请求。外层用户陷入处理在返回前决定何时切换。 */
         if (current != NULL) {
             current->need_resched = 1;
         }
@@ -154,12 +159,22 @@ static void interrupt_handler(struct trapframe *tf)
 }
 
 //lab5 function1 2412235
+/* 处理 tf 描述的同步异常。用户 ecall 交给 syscall，其他异常根据来源
+ * 决定继续执行、标记用户进程退出或报告内核错误。 */
 void exception_handler(struct trapframe *tf)
 {
     if (tf->cause == CAUSE_USER_ECALL) {
-        /* ECALL is always a 32-bit instruction, including with RVC enabled. */
+        /* sepc 保存 ecall 自身的地址。必须先推进 4 字节再分发，
+         * 否则 sret 会重复执行这条指令，fork 子进程也会继承错误的返回地址。
+         * 启用压缩指令时 ecall 仍固定为 32 位。 */
         tf->epc += 4;
         syscall();
+        return;
+    }
+
+    if (!trap_in_kernel(tf) && tf->cause == CAUSE_STORE_PAGE_FAULT &&
+        current != NULL && cow_handle_fault(current->mm, tf->tval) == 0) {
+        /* stval 给出写入地址。映射修复后保持 epc，sret 会重试同一条写指令。 */
         return;
     }
 
@@ -168,7 +183,8 @@ void exception_handler(struct trapframe *tf)
         cprintf("%s at 0x%016lx\n",
                 tf->cause == CAUSE_BREAKPOINT ? "Breakpoint" : "Illegal instruction",
                 (unsigned long)tf->epc);
-        /* Lab 3 tests use 16- or 32-bit instructions at a halfword-aligned EPC. */
+        /* 保留 Lab 3 内核测试路径。低两位用于区分压缩指令与 32 位指令，
+         * 因此跳过这类指令时需要按实际长度推进。 */
         unsigned short insn = *(const unsigned short *)tf->epc;
         tf->epc += (insn & 3) == 3 ? 4 : 2;
         return;
@@ -176,7 +192,8 @@ void exception_handler(struct trapframe *tf)
 
     print_trapframe(tf);
     if (!trap_in_kernel(tf) && current != NULL) {
-        /* trap() handles the deferred exit at the outer user-return boundary. */
+        /* 未处理的用户异常只先标记退出，
+         * 由外层 trap 在返回用户态的边界统一调用 do_exit。 */
         current->flags |= PF_EXITING;
         return;
     }
@@ -184,6 +201,7 @@ void exception_handler(struct trapframe *tf)
 }
 
 
+/* scause 的最高位区分异步中断和同步异常，低位给出具体原因。 */
 static inline void trap_dispatch(struct trapframe *tf)
 {
     if ((intptr_t)tf->cause < 0)
@@ -198,29 +216,30 @@ static inline void trap_dispatch(struct trapframe *tf)
     }
 }
 
-/* *
- * trap - handles or dispatches an exception/interrupt. if and when trap() returns,
- * the code in kern/trap/trapentry.S restores the old CPU state saved in the
- * trapframe and then uses the sret instruction to return from the exception.
- * */
+/* 汇编入口传入内核栈上的 trapframe。函数返回后，__trapret 按这份帧
+ * 恢复现场并执行 sret。处理函数可以修改帧，从而改变用户返回值或执行入口。 */
 void trap(struct trapframe *tf)
 {
-    // dispatch based on what type of trap occurred
-    //    cputs("some trap");
     if (current == NULL)
     {
+        /* 启动早期还没有 current，直接分发，无进程现场需要登记。 */
         trap_dispatch(tf);
     }
     else
     {
+        /* 暂时让 current->tf 指向本次陷入，供 syscall 和进程管理使用。
+         * 保留外层的指针，避免嵌套的 S 态陷入覆盖它。 */
         struct trapframe *otf = current->tf;
         current->tf = tf;
 
+        /* 在分发前记下陷入来源，exec 可能在处理中改写这份帧的 SPP。 */
         bool in_kernel = trap_in_kernel(tf);
 
         trap_dispatch(tf);
 
         current->tf = otf;
+        /* 仅在原先来自 U 态的外层陷入准备返回时处理延迟退出与调度。
+         * S 态嵌套处理先返回其内核调用点，避免打断尚未完成的内核操作。 */
         if (!in_kernel)
         {
             if (current->flags & PF_EXITING)

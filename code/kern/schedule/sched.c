@@ -4,6 +4,8 @@
 #include <sched.h>
 #include <assert.h>
 
+/* 让新建进程或睡眠进程成为可调度状态。置 PROC_RUNNABLE 和清 wait_state
+ * 在同一个关中断区间内完成。僵尸只由 do_wait 回收。 */
 void wakeup_proc(struct proc_struct *proc)
 {
     assert(proc->state != PROC_ZOMBIE);

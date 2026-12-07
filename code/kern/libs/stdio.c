@@ -4,10 +4,7 @@
 
 /* HIGH level console I/O */
 
-/* *
- * cputch - writes a single character @c to stdout, and it will
- * increace the value of counter pointed by @cnt.
- * */
+/* 内核格式化器的字符回调，向控制台输出 c 并累计字符数。 */
 static void
 cputch(int c, int *cnt)
 {
@@ -15,15 +12,7 @@ cputch(int c, int *cnt)
     (*cnt)++;
 }
 
-/* *
- * vcprintf - format a string and writes it to stdout
- *
- * The return value is the number of characters which would be
- * written to stdout.
- *
- * Call this function if you are already dealing with a va_list.
- * Or you probably want cprintf() instead.
- * */
+/* 按 fmt 和可变参数列表 ap 输出到内核控制台，返回字符数。 */
 int vcprintf(const char *fmt, va_list ap)
 {
     int cnt = 0;
@@ -31,12 +20,7 @@ int vcprintf(const char *fmt, va_list ap)
     return cnt;
 }
 
-/* *
- * cprintf - formats a string and writes it to stdout
- *
- * The return value is the number of characters which would be
- * written to stdout.
- * */
+/* 内核可变参数格式化输出入口，将参数列表交给 vcprintf。 */
 int cprintf(const char *fmt, ...)
 {
     va_list ap;
@@ -47,16 +31,13 @@ int cprintf(const char *fmt, ...)
     return cnt;
 }
 
-/* cputchar - writes a single character to stdout */
+/* 向控制台输出一个字符，用户 SYS_putc 的内核处理函数也调用此入口。 */
 void cputchar(int c)
 {
     cons_putc(c);
 }
 
-/* *
- * cputs- writes the string pointed by @str to stdout and
- * appends a newline character.
- * */
+/* 输出字符串 str 并追加换行，返回输出的字符总数。 */
 int cputs(const char *str)
 {
     int cnt = 0;
@@ -69,7 +50,7 @@ int cputs(const char *str)
     return cnt;
 }
 
-/* getchar - reads a single non-zero character from stdin */
+/* 轮询控制台直到得到非零字符，供内核监控器读取输入。 */
 int getchar(void)
 {
     int c;

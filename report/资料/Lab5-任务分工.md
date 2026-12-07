@@ -22,13 +22,13 @@
 - 跟通 `proc_init → init_main → user_main → kernel_execve`。用框架提供的 `KERNEL_EXECVE` / `KERNEL_EXECVE2` 对接链接进内核的用户 ELF。与 A 约定 `__trapret`、trapframe 和状态寄存器的交接。覆盖 ELF 段权限、BSS 清零、用户栈、入口 PC、旧地址空间释放和装载失败清理。由 C 实现 `do_wait`，B 在 `init_main` 调用它并负责启动阶段的收尾检查。
 - 使用 `hello` 及 `testbss` 验证首次进入 U 态、用户入口、栈与 BSS 行为，记录 `init_main` 回收后的内存检查结果。回答手册的预加载问题时，用 `Makefile`、链接符号和 `load_icode` 区分构建时将 ELF 链入内核、启动时内核映像进内存、运行时将 ELF 装入用户地址空间三个阶段，再说明它和常见操作系统从文件系统执行程序的差异与原因。
 - 牵头合并后的 `make grade` 和报告整合，汇总 A/C 的运行记录与未通过项。保留 `proc_init` 与 `init_main` 两个独立的函数定义，供压缩包内的 `tools/inject.py` 在评分副本中定位测试插入点。
+- 写时复制（COW）扩展由刘华彬负责。扩展设计和测试见 [主报告第九节](../report.md#九扩展练习写时复制刘华彬2411238)。
 
 ## C · 进程复制、退出、让出与等待回收
 
 - 在 `kern/process/proc.c` 负责 `do_fork`、`copy_mm` 及 `copy_thread`，在 `kern/mm/vmm.c`、`kern/mm/pmm.c` 分别负责 `dup_mmap`、`copy_range`。补全 `pmm.c` 的 Lab 4 页表标记处，核对 `get_pte`、`get_page`、`page_insert`、`page_remove` 与已提供辅助函数的配合。确保普通 fork 复制用户页、父子返回值正确，并覆盖内核线程、共享地址空间、页权限/引用计数、进程树登记及失败回滚。
 - 在同一个 `proc.c` 负责 `do_exit`、`do_yield`、`do_kill` 和手册模块二中的 `do_wait`，对齐睡眠、唤醒、僵尸态、孤儿进程重新挂接、退出码检查及最终资源回收。与 A 对齐 `trap()` 返回路径上的 `PF_EXITING` / `need_resched`，与 B 对齐 `alloc_proc` 的字段初值、`kernel_thread → do_fork` 和 `init_main → do_wait`。
 - 使用 `forktest`、`exit`、`badarg`、`yield`、`spin` 验证多子进程、父子返回值、非法等待参数、退出码、调度与 kill 后的回收。可加跑包内的 `forktree` 和 `waitkill`，补查进程树与等待唤醒。在报告中分别解释退出时释放的资源，以及父进程 wait 时才能回收的内核栈与 PCB。
-- 手册将 COW 列为扩展练习。小组决定开展时，由 C 牵头、A 审查缺页处理接口，另行记录实现、隔离回归用例，以及共享只读、写入后私有化、失败与释放等状态的转换。COW 的工作量单独计算。
 
 ## 合并与提交
 

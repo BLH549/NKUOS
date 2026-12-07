@@ -10,35 +10,35 @@
 #define ELF_ET_EXEC 2
 #define ELF_EM_RISCV 243
 
-/* file header */
+/* ELF64 文件头。本实验用它验证二进制类型、定位程序头表并读取启动入口。 */
 struct elfhdr {
-    uint32_t e_magic;     // must equal ELF_MAGIC
-    uint8_t e_elf[12];
-    uint16_t e_type;      // 1=relocatable, 2=executable, 3=shared object, 4=core image
-    uint16_t e_machine;   // 3=x86, 4=68K, etc.
-    uint32_t e_version;   // file version, always 1
-    uint64_t e_entry;     // entry point if executable
-    uint64_t e_phoff;     // file position of program header or 0
-    uint64_t e_shoff;     // file position of section header or 0
-    uint32_t e_flags;     // architecture-specific flags, usually 0
-    uint16_t e_ehsize;    // size of this elf header
-    uint16_t e_phentsize; // size of an entry in program header
-    uint16_t e_phnum;     // number of entries in program header or 0
-    uint16_t e_shentsize; // size of an entry in section header
-    uint16_t e_shnum;     // number of entries in section header or 0
-    uint16_t e_shstrndx;  // section number that contains section name strings
+    uint32_t e_magic;     // ELF 魔数
+    uint8_t e_elf[12];    // 标识字节，包含位宽、字节序、版本和 ABI 信息
+    uint16_t e_type;      // 文件类型，本实验接收 ET_EXEC
+    uint16_t e_machine;   // 指令集标识，本实验接收 RISC-V
+    uint32_t e_version;   // ELF 文件格式版本
+    uint64_t e_entry;     // 可执行文件的用户态入口虚拟地址
+    uint64_t e_phoff;     // 程序头表的文件偏移
+    uint64_t e_shoff;     // 节头表的文件偏移
+    uint32_t e_flags;     // 体系结构相关的标志
+    uint16_t e_ehsize;    // ELF 文件头的大小
+    uint16_t e_phentsize; // 每个程序头表项的大小
+    uint16_t e_phnum;     // 程序头表项数
+    uint16_t e_shentsize; // 每个节头表项的大小
+    uint16_t e_shnum;     // 节头表项数
+    uint16_t e_shstrndx;  // 节名字符串表的节索引
 };
 
-/* program section header */
+/* 程序头表项，描述一个段的运行时布局。load_icode 按 PT_LOAD 装载段。 */
 struct proghdr {
-    uint32_t p_type;   // loadable code or data, dynamic linking info,etc.
-    uint32_t p_flags;  // read/write/execute bits
-    uint64_t p_offset; // file offset of segment
-    uint64_t p_va;     // virtual address to map segment
-    uint64_t p_pa;     // physical address, not used
-    uint64_t p_filesz; // size of segment in file
-    uint64_t p_memsz;  // size of segment in memory (bigger if contains bss）
-    uint64_t p_align;  // required alignment, invariably hardware page size
+    uint32_t p_type;   // 段类型，PT_LOAD 表示需要建立映射
+    uint32_t p_flags;  // 段声明的读、写、执行权限
+    uint64_t p_offset; // 段内容在 ELF 中的字节偏移
+    uint64_t p_va;     // 段在用户地址空间的起点
+    uint64_t p_pa;     // ELF 记录的物理地址，本实验由内核自行分配物理页
+    uint64_t p_filesz; // ELF 中包含的实际字节数
+    uint64_t p_memsz;  // 内存中占用的字节数，超出 p_filesz 的部分清零
+    uint64_t p_align;  // ELF 声明的段对齐约束
 };
 
 /* values for Proghdr::p_type */

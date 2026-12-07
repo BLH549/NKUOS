@@ -54,10 +54,11 @@ typedef unsigned int gfp_t;
 #define ALIGN(addr, size) (((addr) + (size) - 1) & (~((size) - 1)))
 #endif
 
+/* SLOB 小块头，可描述空闲块或紧邻已分配对象的长度。 */
 struct slob_block
 {
-	int units;
-	struct slob_block *next;
+	int units;              // 以 SLOB_UNIT 为单位的块大小
+	struct slob_block *next; // 空闲时指向下一块
 };
 typedef struct slob_block slob_t;
 
@@ -65,11 +66,12 @@ typedef struct slob_block slob_t;
 #define SLOB_UNITS(size) (((size) + SLOB_UNIT - 1) / SLOB_UNIT)
 #define SLOB_ALIGN L1_CACHE_BYTES
 
+/* 记录直接向物理页分配器申请的大对象。 */
 struct bigblock
 {
-	int order;
-	void *pages;
-	struct bigblock *next;
+	int order;             // 连续页数为 2 的 order 次方
+	void *pages;           // 首张物理页对应的内核直映地址
+	struct bigblock *next; // 大块链表的下一项
 };
 typedef struct bigblock bigblock_t;
 
@@ -78,6 +80,7 @@ static slob_t *slobfree = &arena;
 static bigblock_t *bigblocks;
 static size_t arena_pages;
 
+/* 向 PMM 申请 2 的 order 次方张物理页，返回内核可直接访问的地址或 NULL。 */
 static void *__slob_get_free_pages(gfp_t gfp, int order)
 {
 	struct Page *page = alloc_pages(1 << order);
@@ -88,6 +91,7 @@ static void *__slob_get_free_pages(gfp_t gfp, int order)
 
 #define __slob_get_free_page(gfp) __slob_get_free_pages(gfp, 0)
 
+/* 将页对齐的内核直映地址转换回 Page，归还原来的连续物理页。 */
 static inline void __slob_free_pages(unsigned long kva, int order)
 {
         free_pages(kva2page((void *)kva), 1 << order);
@@ -95,6 +99,8 @@ static inline void __slob_free_pages(unsigned long kva, int order)
 
 static void slob_free(void *b, int size);
 
+/* 在小块空闲链表中申请至少 size 字节，align 非零时按指定对齐。
+ * 成功返回块地址，扩展 arena 失败时返回空指针。 */
 static void *slob_alloc(size_t size, gfp_t gfp, int align)
 {
 	assert((size + SLOB_UNIT) < PAGE_SIZE);
@@ -103,6 +109,7 @@ static void *slob_alloc(size_t size, gfp_t gfp, int align)
 	int delta = 0, units = SLOB_UNITS(size);
 	unsigned long flags;
 
+	/* 从上次位置循环查找，并在必要时切出对齐前缀和剩余块。 */
 	spin_lock_irqsave(&slob_lock, flags);
 	prev = slobfree;
 	for (cur = prev->next;; prev = cur, cur = cur->next)
@@ -140,6 +147,7 @@ static void *slob_alloc(size_t size, gfp_t gfp, int align)
 		}
 		if (cur == slobfree)
 		{
+			/* 查完一圈没有合适空闲块，向 PMM 取一页并加入 arena。 */
 			spin_unlock_irqrestore(&slob_lock, flags);
 
 			if (size == PAGE_SIZE) /* trying to shrink arena? */
@@ -157,6 +165,7 @@ static void *slob_alloc(size_t size, gfp_t gfp, int align)
 	}
 }
 
+/* 将小块重新插入按地址排列的空闲链表，size 为 0 时沿用现有块头的单位数。 */
 static void slob_free(void *block, int size)
 {
 	slob_t *cur, *b = (slob_t *)block;
@@ -168,7 +177,7 @@ static void slob_free(void *block, int size)
 	if (size)
 		b->units = SLOB_UNITS(size);
 
-	/* Find reinsertion point */
+	/* 找到地址顺序上的插入点，分别检查与后继、前驱能否合并。 */
 	spin_lock_irqsave(&slob_lock, flags);
 	for (cur = slobfree; !(b > cur && b < cur->next); cur = cur->next)
 		if (cur >= cur->next && (b > cur || b < cur->next))
@@ -195,11 +204,13 @@ static void slob_free(void *block, int size)
 	spin_unlock_irqrestore(&slob_lock, flags);
 }
 
+/* 公告启用 SLOB。空闲链表的初始哨兵由静态初始化建立。 */
 void slob_init(void)
 {
 	cprintf("use SLOB allocator\n");
 }
 
+/* 初始化对外堆分配接口，供后续分配进程和 VMA 对象。 */
 inline void
 kmalloc_init(void)
 {
@@ -207,13 +218,14 @@ kmalloc_init(void)
 	cprintf("kmalloc_init() succeeded!\n");
 }
 
-/* Small-object arenas stay in SLOB after their objects are freed. */
+/* 返回仍交由 SLOB 管理的 arena 页数，释放小对象后这些页仍可复用。 */
 size_t
 kmalloc_arena_pages(void)
 {
 	return arena_pages;
 }
 
+/* 用 arena 总容量减去空闲块容量，得到小块占用的字节数，供 init 检查泄漏。 */
 size_t
 kallocated(void)
 {
@@ -226,6 +238,7 @@ kallocated(void)
 	return bytes;
 }
 
+/* 将字节数按页量级换算到大块分配所用的 order。 */
 static int find_order(int size)
 {
 	int order = 0;
@@ -234,12 +247,14 @@ static int find_order(int size)
 	return order;
 }
 
+/* 按大小选择小块分配或连续页分配，失败返回空指针。 */
 static void *__kmalloc(size_t size, gfp_t gfp)
 {
 	slob_t *m;
 	bigblock_t *bb;
 	unsigned long flags;
 
+	/* 小对象把块头留在返回指针前，大对象另有链表记录页地址和 order。 */
 	if (size < PAGE_SIZE - SLOB_UNIT)
 	{
 		m = slob_alloc(size + SLOB_UNIT, gfp, 0);
@@ -266,12 +281,14 @@ static void *__kmalloc(size_t size, gfp_t gfp)
 	return 0;
 }
 
+/* 申请 size 字节的内核内存，返回内核地址或 NULL。 */
 void *
 kmalloc(size_t size)
 {
 	return __kmalloc(size, 0);
 }
 
+/* 回收 kmalloc 得到的对象，允许 block 为空。大块归还物理页，小块交回 SLOB。 */
 void kfree(void *block)
 {
 	bigblock_t *bb, **last = &bigblocks;
@@ -282,7 +299,7 @@ void kfree(void *block)
 
 	if (!((unsigned long)block & (PAGE_SIZE - 1)))
 	{
-		/* might be on the big block list */
+		/* 页对齐的指针可能是大对象，用登记链表确认其来源。 */
 		spin_lock_irqsave(&block_lock, flags);
 		for (bb = bigblocks; bb; last = &bb->next, bb = bb->next)
 		{
@@ -302,6 +319,7 @@ void kfree(void *block)
 	return;
 }
 
+/* 查询分配器记录的占用大小。大块按页数计算，小块读紧邻对象的块头。 */
 unsigned int ksize(const void *block)
 {
 	bigblock_t *bb;

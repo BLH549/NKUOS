@@ -1,0 +1,32 @@
+add symbol table from file "obj/__user_cowtest.out"
+0x0000000000001000 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffffc02057da: file kern/schedule/sched.c, line 11.
+
+Breakpoint 1, wakeup_proc (proc=proc@entry=0xffffffffc04d4480) at kern/schedule/sched.c:11
+11	    assert(proc->state != PROC_ZOMBIE);
+fork: parent and child share PPN=0x804e1, W=0, COW=1
+Hardware assisted breakpoint 2 at 0xffffffffc02042c2: file kern/mm/vmm.c, line 320.
+
+Breakpoint 2, cow_handle_fault (mm=0xffffffffc04d4370, addr=8404992) at kern/mm/vmm.c:320
+320	    if (mm == NULL || !user_mem_check(mm, addr, 1, 1))
+0xffffffffc0200cfe in exception_handler (tf=0xffffffffc04d9ee0) at kern/trap/trap.c:176
+176	        current != NULL && cow_handle_fault(current->mm, tf->tval) == 0) {
+Value returned is $1 = 0
+first shared-page write: parent now uses PPN=0x805eb, W=1, COW=0
+Hardware assisted breakpoint 3 at 0xffffffffc02042c2: file kern/mm/vmm.c, line 320.
+
+Breakpoint 3, cow_handle_fault (mm=0xffffffffc04d4370, addr=8400896) at kern/mm/vmm.c:320
+320	    if (mm == NULL || !user_mem_check(mm, addr, 1, 1))
+0xffffffffc0200cfe in exception_handler (tf=0xffffffffc04d9ee0) at kern/trap/trap.c:176
+176	        current != NULL && cow_handle_fault(current->mm, tf->tval) == 0) {
+Value returned is $2 = 0
+last reference: PPN=0x804e0 retained, W=1, COW=0
+Hardware assisted breakpoint 4 at 0xffffffffc0204318: file kern/mm/vmm.c, line 338.
+
+Breakpoint 4, user_write_range (mm=mm@entry=0xffffffffc04d4370, addr=addr@entry=8396800, len=len@entry=4, prepare=prepare@entry=1) at kern/mm/vmm.c:338
+338	    if (!user_mem_check(mm, addr, len, 1))
+do_wait (pid=7, code_store=0x802000 <exit_status>) at kern/process/proc.c:842
+842	        if (ret != 0)
+Value returned is $3 = 0
+waitpid writeback: parent PPN=0x804df -> 0x805ec, W=1, COW=0
+[Inferior 1 (process 1) detached]

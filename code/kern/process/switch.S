@@ -7,7 +7,8 @@
 switch_to:
     # a0/a1 分别指向旧/新 context；调用约定要求保留 s0-s11，ra 和 sp 决定返回位置与栈。
     # 恢复新线程后 ret 跳到其 ra；首次运行的 ra 由 copy_thread 设为 forkret。
-    # a0 = from, a1 = to. The slots follow struct context in proc.h.
+    /* 槽位与 proc.h 中的 context 对应。这里发生在常规函数调用边界，
+     * 由调用约定处理 caller-saved 寄存器，完整用户现场另存在 trapframe。 */
     # 保存调用点的返回地址与栈；旧线程再次被选中时会从 switch_to 调用后继续。
     STORE ra,  0*REGBYTES(a0)
     STORE sp,  1*REGBYTES(a0)

@@ -2,25 +2,14 @@
 #include <stdio.h>
 #include <syscall.h>
 
-/* *
- * cputch - writes a single character @c to stdout, and it will
- * increace the value of counter pointed by @cnt.
- * */
+/* 格式化器的逐字符回调。通过 sys_putc 进入内核输出 c，同时累计字符数。 */
 static void
 cputch(int c, int *cnt) {
     sys_putc(c);
     (*cnt) ++;
 }
 
-/* *
- * vcprintf - format a string and writes it to stdout
- *
- * The return value is the number of characters which would be
- * written to stdout.
- *
- * Call this function if you are already dealing with a va_list.
- * Or you probably want cprintf() instead.
- * */
+/* 根据 fmt 和已取出的可变参数 ap 格式化文本，逐字符发给 cputch，返回输出计数。 */
 int
 vcprintf(const char *fmt, va_list ap) {
     int cnt = 0;
@@ -28,12 +17,7 @@ vcprintf(const char *fmt, va_list ap) {
     return cnt;
 }
 
-/* *
- * cprintf - formats a string and writes it to stdout
- *
- * The return value is the number of characters which would be
- * written to stdout.
- * */
+/* 用户程序的格式化输出入口，将可变参数交给 vcprintf 并返回输出计数。 */
 int
 cprintf(const char *fmt, ...) {
     va_list ap;
@@ -45,10 +29,7 @@ cprintf(const char *fmt, ...) {
     return cnt;
 }
 
-/* *
- * cputs- writes the string pointed by @str to stdout and
- * appends a newline character.
- * */
+/* 逐字符输出 str，追加换行，返回包含换行的输出计数。 */
 int
 cputs(const char *str) {
     int cnt = 0;

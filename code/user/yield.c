@@ -1,6 +1,7 @@
 #include <ulib.h>
 #include <stdio.h>
 
+/* 反复让出 CPU 并核对恢复后的 PID，验证主动调度与用户现场恢复。 */
 int
 main(void) {
     int i;

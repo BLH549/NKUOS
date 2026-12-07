@@ -117,6 +117,7 @@ $(call add_files_cc,$(call listf_cc,$(USRCDIR)),uprog,$(UCFLAGS))
 
 UOBJS	:= $(call read_packet,ulibs libs)
 
+# 各用户程序与用户库先按 tools/user.ld 链接成单独的静态 ELF，保留程序头。
 define uprog_ld
 __user_bin__ := $$(call ubinfile,$(1))
 USER_BINS += $$(__user_bin__)
@@ -129,6 +130,9 @@ $$(__user_bin__): $(1) | $$$$(dir $$$$@)
 endef
 
 $(foreach p,$(call read_packet,uprog),$(eval $(call uprog_ld,$(p))))
+
+# exectest 从自己的用户内存中把一个真实 ELF 交给 exec。
+$(call objfile,user/exectest.c): $(call ubinfile,user/execimage.c)
 
 # -------------------------------------------------------------------
 # kernel
@@ -167,6 +171,8 @@ kernel = $(call totarget,kernel)
 
 $(kernel): tools/kernel.ld
 
+# 把用户 ELF 作为原始字节嵌入内核，链接器生成 _start 和 _size 符号。
+# 启动时字节随内核进内存，执行时由 load_icode 建立每个进程的用户映射。
 $(kernel): $(KOBJS) $(USER_BINS)
 	@echo + ld $@
 	$(V)$(LD) $(LDFLAGS) -T tools/kernel.ld -o $@ $(KOBJS) --format=binary $(USER_BINS) --format=default

@@ -2,6 +2,7 @@
    See the GNU ld 'info' manual ("info ld") to learn the syntax. */
 
 OUTPUT_ARCH(riscv)
+/* 用户 ELF 的 e_entry 指向 _start，首次 sret 将跳到这里。 */
 ENTRY(_start)
 
 SECTIONS {
@@ -18,7 +19,7 @@ SECTIONS {
         *(.rodata .rodata.* .gnu.linkonce.r.*)
     }
 
-    /* Adjust the address for the data segment to the next page */
+    /* 数据段页对齐，便于装载器按不同的 PT_LOAD 权限映射代码与数据。 */
     . = ALIGN(0x1000);
 
     .data : {
@@ -27,6 +28,7 @@ SECTIONS {
 
     PROVIDE(edata = .);
 
+    /* BSS 在内存中有尺寸，但初始零值由 load_icode 分配物理页后提供。 */
     .bss : {
         *(.bss)
     }

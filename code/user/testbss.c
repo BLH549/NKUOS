@@ -3,8 +3,10 @@
 
 #define ARRAYSIZE (1024*1024)
 
+/* 未显式初始化的全局数组位于 BSS，由装载器分配并清零。 */
 uint32_t bigarray[ARRAYSIZE];
 
+/* 检查 ELF 装载时 BSS 已清零且可读写，再触发越界写验证异常处理。 */
 int
 main(void) {
     cprintf("Making sure bss works right...\n");
@@ -26,6 +28,7 @@ main(void) {
     cprintf("Yes, good.  Now doing a wild write off the end...\n");
     cprintf("testbss may pass.\n");
 
+    /* 越过数组及其映射尾部，预期产生用户态写访问缺页。 */
     bigarray[ARRAYSIZE + 1024] = 0;
     // asm volatile ("int $0x14");
     exit(0);

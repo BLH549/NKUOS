@@ -1,0 +1,31 @@
+add symbol table from file "obj/__user_cowtest.out"
+0x0000000000001000 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffffc0204b46: file kern/process/proc.c, line 695.
+
+Breakpoint 1, do_fork (clone_flags=0, stack=2147483584, tf=0xffffffffc04d9ee0) at kern/process/proc.c:695
+695	    if (nr_process >= MAX_PROCESS)
+Hardware assisted breakpoint 2 at 0xffffffffc0202878: file kern/mm/pmm.c, line 373.
+
+Breakpoint 2, copy_range (to=0xffffffffc05e5000, from=0xffffffffc04da000, start=8396800, end=8409088, share=share@entry=1) at kern/mm/pmm.c:373
+373	    assert(start % PGSIZE == 0 && end % PGSIZE == 0);
+dup_mmap (to=to@entry=0xffffffffc04d45a0, from=from@entry=0xffffffffc04d4370) at kern/mm/vmm.c:230
+230	        if (ret != 0)
+Value returned is $1 = -4
+Hardware assisted breakpoint 3 at 0xffffffffc02059a0: file kern/syscall/syscall.c, line 95.
+
+Breakpoint 3, 0xffffffffc02059a0 in syscall () at kern/syscall/syscall.c:95
+95	        result = syscalls[number](arg);
+fork allocation failure after the first VMA: returned -E_NO_MEM, parent's PTE, page reference and page budget preserved
+[Inferior 1 (process 1) detached]
+add symbol table from file "obj/__user_cowtest.out"
+0x0000000000001000 in ?? ()
+Hardware assisted breakpoint 1 at 0xffffffffc02042c2: file kern/mm/vmm.c, line 320.
+
+Breakpoint 1, cow_handle_fault (mm=0xffffffffc04d4370, addr=8404992) at kern/mm/vmm.c:320
+320	    if (mm == NULL || !user_mem_check(mm, addr, 1, 1))
+precondition: pte=0x20138513 refs=3 free=31245
+0xffffffffc0200cfe in exception_handler (tf=0xffffffffc04d9ee0) at kern/trap/trap.c:176
+176	        current != NULL && cow_handle_fault(current->mm, tf->tval) == 0) {
+Value returned is $1 = -4
+COW allocation failure: returned -E_NO_MEM, PTE and 3 page references preserved
+[Inferior 1 (process 1) detached]

@@ -10,12 +10,14 @@ free_area_t free_area;
 #define free_list (free_area.free_list)
 #define nr_free (free_area.nr_free)
 
+/* 初始化空闲块链表及页数总计。 */
 static void
 default_init(void) {
     list_init(&free_list);
     nr_free = 0;
 }
 
+/* 把 base 开始的 n 张初始保留页移交给分配器，按物理地址登记一个空闲块。 */
 static void
 default_init_memmap(struct Page *base, size_t n) {
     assert(n > 0);
@@ -25,6 +27,7 @@ default_init_memmap(struct Page *base, size_t n) {
         p->flags = p->property = 0;
         set_page_ref(p, 0);
     }
+    /* 只有块首记录块长并进入链表，其余页只保留单页描述信息。 */
     base->property = n;
     SetPageProperty(base);
     nr_free += n;
@@ -45,6 +48,8 @@ default_init_memmap(struct Page *base, size_t n) {
     }
 }
 
+/* First-Fit 从低地址方向选择第一个至少有 n 页的连续块。
+ * 成功返回首页描述符，容量不足或找不到连续块时返回 NULL。 */
 static struct Page *
 default_alloc_pages(size_t n) {
     assert(n > 0);
@@ -61,6 +66,7 @@ default_alloc_pages(size_t n) {
         }
     }
     if (page != NULL) {
+        /* 从选中的块头取 n 页，余量作为新空闲块插回原位置。 */
         list_entry_t* prev = list_prev(&(page->page_link));
         list_del(&(page->page_link));
         if (page->property > n) {
@@ -75,6 +81,7 @@ default_alloc_pages(size_t n) {
     return page;
 }
 
+/* 归还 base 起的 n 张连续页，恢复空闲数量并按地址合并相邻空闲块。 */
 static void
 default_free_pages(struct Page *base, size_t n) {
     assert(n > 0);
@@ -88,6 +95,7 @@ default_free_pages(struct Page *base, size_t n) {
     SetPageProperty(base);
     nr_free += n;
 
+    /* 先按物理地址插入，合并时只需检查前后两个链表节点。 */
     if (list_empty(&free_list)) {
         list_add(&free_list, &(base->page_link));
     } else {
@@ -104,6 +112,7 @@ default_free_pages(struct Page *base, size_t n) {
         }
     }
 
+    /* 先尝试向前合并，成功后用合并后的块首继续尝试向后合并。 */
     list_entry_t* le = list_prev(&(base->page_link));
     if (le != &free_list) {
         p = le2page(le, page_link);
@@ -126,6 +135,7 @@ default_free_pages(struct Page *base, size_t n) {
     }
 }
 
+/* 返回空闲页总数，统计单位是页。 */
 static size_t
 default_nr_free_pages(void) {
     return nr_free;
@@ -144,6 +154,7 @@ const struct pmm_manager default_pmm_manager = {
 };
 
 
+/* 基础分配器自检，检查独立页、空闲耗尽和逐页归还后复用。 */
 static void
 basic_check(void)
 {
@@ -198,6 +209,7 @@ basic_check(void)
 
 // below code is used to check the first fit allocation algorithm (your EXERCISE 1)
 // NOTICE: You SHOULD NOT CHANGE basic_check, default_check functions!
+/* 检查块首页标记和空闲页总账，并验证 First-Fit 的拆分与相邻块合并。 */
 static void
 default_check(void)
 {

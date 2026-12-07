@@ -4,7 +4,7 @@
 #include <defs.h>
 #include <memlayout.h>
 
-// 设备树头部结构
+/* OpenSBI 传入的扁平设备树头。其多字节字段按大端存储。 */
 struct fdt_header {
     uint32_t magic;          // 0xd00dfeed (big-endian)
     uint32_t totalsize;      // 整个DTB的大小
@@ -25,18 +25,20 @@ struct fdt_header {
 #define FDT_NOP         0x00000004
 #define FDT_END         0x00000009
 
-// 字节序转换函数
+/* 将设备树中的 32 位大端字段转成此 RV64 内核使用的小端数值。 */
 static uint32_t fdt32_to_cpu(uint32_t x) {
     return ((x & 0xff) << 24) | (((x >> 8) & 0xff) << 16) | 
            (((x >> 16) & 0xff) << 8) | ((x >> 24) & 0xff);
 }
 
+/* 同时转换 64 位字段的两个半字，供解析 QEMU 的内存基址与长度。 */
 static uint64_t fdt64_to_cpu(uint64_t x) {
     return ((uint64_t)fdt32_to_cpu(x & 0xffffffff) << 32) | 
            fdt32_to_cpu(x >> 32);
 }
 
-// 简化的内存信息提取函数
+/* 从设备树的结构块遍历节点，通过字符串表解析属性名。
+ * 找到 memory 节点的 reg 后写回基址、字节数并返回 0，查找失败返回 -1。 */
 static int extract_memory_info(uintptr_t dtb_vaddr, const struct fdt_header *header, 
                               uint64_t *mem_base, uint64_t *mem_size) {
     uint32_t struct_offset = fdt32_to_cpu(header->off_dt_struct);
@@ -104,6 +106,7 @@ static int extract_memory_info(uintptr_t dtb_vaddr, const struct fdt_header *hea
 static uint64_t memory_base = 0;
 static uint64_t memory_size = 0;
 
+/* 将启动时保存的 DTB 地址换算为内核地址，校验头部并缓存物理内存范围。 */
 void dtb_init(void) {
     cprintf("DTB Init\n");
     cprintf("HartID: %ld\n", boot_hartid);
@@ -141,10 +144,12 @@ void dtb_init(void) {
     cprintf("DTB init completed\n");
 }
 
+/* 返回 DTB 解析得到的 RAM 起始物理地址。 */
 uint64_t get_memory_base(void) {
     return memory_base;
 }
 
+/* 返回 DTB 解析得到的 RAM 长度，单位为字节。 */
 uint64_t get_memory_size(void) {
     return memory_size;
 }

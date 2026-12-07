@@ -6,6 +6,7 @@
 
 volatile size_t ticks;
 
+/* 读取硬件时间计数器。RV64 可一次读取完整值，RV32 要确认两次读取的高位一致。 */
 static inline uint64_t get_cycles(void) {
 #if __riscv_xlen == 64
     uint64_t n;
@@ -26,10 +27,7 @@ static inline uint64_t get_cycles(void) {
 
 static uint64_t timebase;
 
-/* *
- * clock_init - initialize 8253 clock to interrupt 100 times per second,
- * and then enable IRQ_TIMER.
- * */
+/* 按 QEMU 的 10 MHz timebase 预约首个定时事件，并启用 S 态定时中断。 */
 void clock_init(void) {
     // divided by 500 when using Spike(2MHz)
     // divided by 100 when using QEMU(10MHz)
@@ -43,4 +41,5 @@ void clock_init(void) {
     cprintf("++ setup timer interrupts\n");
 }
 
+/* 通过 SBI 预约下一次单次事件，定时中断处理每次都要重新预约。 */
 void clock_set_next_event(void) { sbi_set_timer(get_cycles() + timebase); }

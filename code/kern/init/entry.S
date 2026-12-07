@@ -4,9 +4,8 @@
     .section .text.kern_entry,"ax",%progbits
     .globl kern_entry
 kern_entry:
-    # a0: hartid
-    # a1: dtb physical address
-    # save hartid and dtb address
+    /* OpenSBI 交接时 a0 是 hart ID，a1 是设备树物理地址。
+     * 保存它们供 kern_init 查询 RAM 范围。 */
     la t0, boot_hartid
     sd a0, 0(t0)
     la t0, boot_dtb
@@ -28,22 +27,19 @@ kern_entry:
     csrw    satp, t0
     # 使用 sfence.vma 指令刷新 TLB
     sfence.vma
-    # Lab 2: switch from the temporary identity map to the high kernel address.
+    /* Lab 2 前置代码。临时恒等映射保证打开分页后的指令仍能取到。
+     * 跳到高地址别名后即可撤销恒等映射，后续进程沿用内核高地址映射。 */
     lui     t0, %hi(.Lvirtual_entry)
     addi    t0, t0, %lo(.Lvirtual_entry)
     jr      t0
 .Lvirtual_entry:
     lui     t0, %hi(boot_page_table_sv39)
-    sd      zero, 16(t0) # Remove the temporary VPN[2] = 2 entry.
+    sd      zero, 16(t0) # 清除临时恒等映射使用的 VPN[2] = 2 根项。
     sfence.vma
-    # 从此，我们给内核搭建出了一个完美的虚拟内存空间！
-    #nop # 可能映射的位置有些bug。。插入一个nop
-    
-    # 我们在虚拟内存空间中：随意将 sp 设置为虚拟地址！
+    /* 使用内核高地址的启动栈。proc_init 随后将它登记为 idle 的内核栈。 */
     lui sp, %hi(bootstacktop)
 
-    # 我们在虚拟内存空间中：随意跳转到虚拟地址！
-    # 跳转到 kern_init
+    /* 切换完成后转入 C 入口，初始化分配器、trap 和进程管理。 */
     lui t0, %hi(kern_init)
     addi t0, t0, %lo(kern_init)
     jr t0

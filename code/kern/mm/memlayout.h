@@ -85,19 +85,15 @@ typedef uintptr_t pte_t;
 typedef uintptr_t pde_t;
 typedef pte_t swap_entry_t; // the pte can also be a swap entry
 
-/* *
- * struct Page - Page descriptor structures. Each Page describes one
- * physical page. In kern/mm/pmm.h, you can find lots of useful functions
- * that convert Page to other data types, such as physical address.
- * */
+/* Page 是物理页描述符。它在 pages 数组中的索引可与物理页号互转。 */
 struct Page
 {
-    int ref;                    // page frame's reference counter
-    uint64_t flags;             // array of flags that describe the status of the page frame
-    unsigned int property;      // the num of free block, used in first fit pm manager
-    list_entry_t page_link;     // free list link
-    list_entry_t pra_page_link; // used for pra (page replace algorithm)
-    uintptr_t pra_vaddr;        // used for pra (page replace algorithm)
+    int ref;                    // 物理页引用计数，叶子映射移除后减至 0 才能回收
+    uint64_t flags;             // 页状态，例如保留页或连续空闲块首
+    unsigned int property;      // 在 First-Fit 空闲块首页中记录连续页数
+    list_entry_t page_link;     // 空闲块首页在 First-Fit 链表中的节点
+    list_entry_t pra_page_link; // 为页面置换算法保留的链表节点
+    uintptr_t pra_vaddr;        // 为页面置换记录的映射虚拟地址
 };
 
 /* Flags describing the status of a page frame */
@@ -115,11 +111,11 @@ struct Page
 #define le2page(le, member) \
     to_struct((le), struct Page, member)
 
-/* free_area_t - maintains a doubly linked list to record free (unused) pages */
+/* First-Fit 空闲区账本，以连续空闲块为单位组织链表。 */
 typedef struct
 {
-    list_entry_t free_list; // the list header
-    unsigned int nr_free;   // # of free pages in this free list
+    list_entry_t free_list; // 按物理地址排序的空闲块链表头
+    unsigned int nr_free;   // 所有空闲块的页数总和
 } free_area_t;
 
 #endif /* !__ASSEMBLER__ */

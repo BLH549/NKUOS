@@ -10,11 +10,13 @@
 
 extern void exception_handler(struct trapframe *tf);
 
+/* 输出评分脚本识别的通过标记。 */
 static void lab5_pass(const char *name)
 {
     cprintf("[Test %s] PASS\n", name);
 }
 
+/* 在 proc_init 末尾核对 idle/init 的身份、亲缘、状态和初始调度现场。 */
 void test_lab5_process_create(void)
 {
     assert(current == idleproc);
@@ -28,8 +30,10 @@ void test_lab5_process_create(void)
     lab5_pass("Process Create");
 }
 
+/* 在 init_main 开头模拟用户 ecall，检查 PC 推进、a0 返回值和非法调用号。 */
 void test_lab5_syscall(void)
 {
+    /* 保存 init 的真实现场指针，用临时帧模拟系统调用，测试结束后恢复。 */
     struct trapframe tf;
     struct trapframe *old = current->tf;
     memset(&tf, 0, sizeof(tf));
@@ -47,6 +51,7 @@ void test_lab5_syscall(void)
     lab5_pass("Syscall");
 }
 
+/* 检查主动调度标志，以及无效 kill 和无匹配子进程的 wait 返回码。 */
 void test_lab5_process_control(void)
 {
     current->need_resched = 0;

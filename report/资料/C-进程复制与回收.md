@@ -14,7 +14,8 @@ fork() -> sys_fork -> do_fork
                         ├── copy_mm ──(CLONE_VM)──> 共享 oldmm，mm_count++
                         │          └──(普通 fork)──> mm_create -> setup_pgdir -> dup_mmap -> copy_range
                         ├── copy_thread (子进程 tf->gpr.a0 = 0, sp = stack, context.ra = forkret)
-                        └── 关中断: get_pid -> hash_proc -> set_links -> wakeup_proc -> 返回子 PID
+                        ├── 关中断: 普通 fork 设置父页表的 COW 权限 -> get_pid -> hash_proc -> set_links
+                        └── wakeup_proc -> 返回子 PID
 
 exit()/kill() -> do_exit
                    ├── 切回 boot_pgdir_pa (Sv39 satp + sfence.vma)，mm_count 归零时 exit_mmap/put_pgdir/mm_destroy
@@ -24,8 +25,8 @@ exit()/kill() -> do_exit
                    └── schedule() (永不返回)
 
 wait()/waitpid() -> do_wait
-                      ├── 校验 code_store (user_writable_range: VMA + 保护页 + 硬件 PTE_V|U|W)
-                      ├── 关中断查子进程: 命中 PROC_ZOMBIE -> unhash_proc + remove_links -> 写回 exit_code -> put_kstack + kfree(proc)
+                      ├── 校验 code_store (user_write_range: VMA + 保护页 + 可写页或 COW 页)
+                      ├── 关中断查子进程: 命中 PROC_ZOMBIE -> 准备目标页并写回 exit_code -> unhash_proc + remove_links -> put_kstack + kfree(proc)
                       ├── 仅有存活子进程 -> PROC_SLEEPING + WT_CHILD -> schedule()；若带 PF_EXITING 则 do_exit(-E_KILLED)
                       └── 无子进程 -> 返回 -E_BAD_PROC
 ```
@@ -34,9 +35,9 @@ wait()/waitpid() -> do_wait
 
 ### 2.1 页表复制与 OOM 零泄漏回滚
 
-1. **权限保留与栈底保护页**：`copy_range()` 在 Sv39 下读取 `*ptep & PTE_USER`，完整保留源页的 `PTE_R | PTE_W | PTE_X | PTE_U | PTE_V`（避免丢失 RISC-V 必需的读/执行权限位）。当 `get_pte(from, start, 0)` 返回 `NULL` 时直接跳过整个 `PTSIZE`（2 MiB）；当 `*ptep & PTE_V` 为 0（例如 B 在 `load_icode` 中保留的用户栈底保护页）时直接跳过，子进程自动保留同样的未映射保护页。复制可执行页后执行 `fence.i` 保证指令缓存一致性。
-2. **先挂 VMA 再复制页的回滚顺序**：`dup_mmap()` 先执行 `insert_vma_struct(to, nvma)` 再执行 `copy_range()`。若 `copy_range()` 在某个 VMA 内部复制若干页后因物理内存不足返回 `-E_NO_MEM`，`copy_range()` 会立刻 `free_page(npage)` 归还刚刚分配但未能插入的页；随后 `copy_mm()` 进入 `bad_dup_cleanup_mmap`，`exit_mmap(mm)` 沿 `to->mmap_list` 遍历包括当前部分映射 VMA 在内的全部区间，将其数据页和已建中间页表页全部释放，再 `put_pgdir(mm)` 和 `mm_destroy(mm)`。因为 `mm_count_inc(mm)` 放在 `good_mm` 成功路径之后，回滚时 `mm_count(mm) == 0`，严格满足 `exit_mmap` 与 `mm_destroy` 的断言。
-3. **`copy_mm` 三分支**：内核线程（`oldmm == NULL`）保持 `mm = NULL` 与 `boot_pgdir_pa`；带 `CLONE_VM` 标志的共享线程只递增 `mm_count` 并复用 `oldmm`；普通用户 `fork` 在 `lock_mm(oldmm)` 保护下执行深拷贝。`do_fork()` 在关中断临界区内复检 `nr_process < MAX_PROCESS`，再统一执行 `get_pid`、`hash_proc`、`set_links`，防止临界区外出现半初始化的 PCB。
+1. **页权限与栈底保护页**：普通 `fork` 中，`copy_range()` 为子进程建立共享映射。原本可写的页设为只读 COW，原本只读的页保留权限。当 `get_pte(from, start, 0)` 返回 `NULL` 时跳过整个 `PTSIZE`（2 MiB）。当 `PTE_V` 为 0 时跳过单页，子进程因此保留栈底保护页。
+2. **先登记 VMA 再建映射**：`dup_mmap()` 先执行 `insert_vma_struct(to, nvma)` 再执行 `copy_range()`。如果分配页表失败，`exit_mmap(mm)` 可以沿子进程已登记的全部 VMA 撤销已建立的映射并减少共享页引用。最后用 `put_pgdir(mm)` 和 `mm_destroy(mm)` 释放根页表与 VMA。此时子地址空间尚无使用者，`mm_count(mm) == 0`。
+3. **`copy_mm` 三分支**：没有用户地址空间的内核线程沿用 `boot_pgdir_pa`。带 `CLONE_VM` 的线程复用 `oldmm` 并增加 `mm_count`。普通用户 `fork` 在 `lock_mm(oldmm)` 保护下创建子进程的共享映射。随后 `do_fork()` 在关中断时复查容量，成功后才更新父页表权限并登记子进程。 [写时复制扩展](../report.md#九扩展练习写时复制刘华彬2411238)
 
 ### 2.2 `do_wait` 与 `do_exit` 的两阶段资源回收
 
@@ -51,7 +52,7 @@ wait()/waitpid() -> do_wait
 
 - **消除 `do_wait` 的 Lost Wakeup**：从查找子进程状态到将自身置为 `PROC_SLEEPING`、`wait_state = WT_CHILD` 并调用 `schedule()` 全程位于 `local_intr_save` 临界区内，防止检查完毕后、入睡前发生时钟中断切换导致错过子进程唤醒。
 - **支持 `waitkill` 可中断睡眠**：`WT_CHILD` 包含 `WT_INTERRUPTED` 位。`do_kill()` 置位目标 `PF_EXITING` 后检测到 `wait_state & WT_INTERRUPTED` 即刻调用 `wakeup_proc()`；目标从 `do_wait()` 的 `schedule()` 醒来后立即检测 `current->flags & PF_EXITING`，直接调用 `do_exit(-E_KILLED)` 退出，不再返回用户态触发 `waitpid` 之后的异常逻辑。
-- **双重校验 `code_store`**：`user_writable_range()` 先调用 `user_mem_check(mm, addr, sizeof(int), 1)` 校验用户区间、VMA 写权限和栈保护页，再逐页查硬件 PTE 确认 `PTE_V | PTE_U | PTE_W` 均有效，杜绝内核代用户写只读页、保护页或内核地址。写入使用 `memcpy` 避免非对齐访问未定义行为。
+- **双重校验 `code_store`**：`user_write_range()` 先用 `user_mem_check()` 检查用户区间、VMA 写权限和栈保护页，再逐页确认有效的用户映射是否可写或带 COW 标记。找到僵尸子进程后，在同一关中断区间重新核对权限，必要时拆分 COW 页。用 `memcpy` 写入退出码后再摘除子进程。
 - **保护核心进程**：`do_exit` 禁止 `idleproc`/`initproc` 退出；`do_kill` 拒绝杀 `idleproc`（PID 0）和 `initproc`（PID 1）并返回 `-E_INVAL`。
 
 ## 3. 开发与调试过程中遇到的问题与解决
