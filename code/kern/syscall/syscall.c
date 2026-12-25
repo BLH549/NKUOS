@@ -6,8 +6,70 @@
 #include <pmm.h>
 #include <assert.h>
 #include <clock.h>
+#include <error.h>
 
 //lab5 请补充你在lab5中的代码
+static int sys_exit(uint64_t arg[])
+{
+    int error_code = (int)arg[0];
+    return do_exit(error_code);
+}
+
+static int sys_fork(uint64_t arg[])
+{
+    (void)arg;
+    struct trapframe *tf = current->tf;
+    uintptr_t stack = tf->gpr.sp;
+    return do_fork(0, stack, tf);
+}
+
+static int sys_wait(uint64_t arg[])
+{
+    int pid = (int)arg[0];
+    int *store = (int *)arg[1];
+    return do_wait(pid, store);
+}
+
+static int sys_exec(uint64_t arg[])
+{
+    const char *name = (const char *)arg[0];
+    size_t len = (size_t)arg[1];
+    unsigned char *binary = (unsigned char *)arg[2];
+    size_t size = (size_t)arg[3];
+    return do_execve(name, len, binary, size);
+}
+
+static int sys_yield(uint64_t arg[])
+{
+    (void)arg;
+    return do_yield();
+}
+
+static int sys_kill(uint64_t arg[])
+{
+    int pid = (int)arg[0];
+    return do_kill(pid);
+}
+
+static int sys_getpid(uint64_t arg[])
+{
+    (void)arg;
+    return current->pid;
+}
+
+static int sys_putc(uint64_t arg[])
+{
+    int c = (int)arg[0];
+    cputchar(c);
+    return 0;
+}
+
+static int sys_pgdir(uint64_t arg[])
+{
+    (void)arg;
+    print_pgdir();
+    return 0;
+}
 
 
 static int sys_gettime(uint64_t arg[]){
@@ -33,6 +95,28 @@ static int (*syscalls[])(uint64_t arg[]) = {
 };
 
 #define NUM_SYSCALLS        ((sizeof(syscalls)) / (sizeof(syscalls[0])))
+
+/* 系统调用统一分发入口：
+ * a0 传入完整 64 位调用号，a1~a5 传入最多 5 个参数，结果按有符号 int 符号扩展写回 a0。
+ * 包含 Lab 5 九个调用以及 Lab 6 新增的 SYS_gettime(17) 与 SYS_lab6_set_priority(255)。 */
+void syscall(void)
+{
+    assert(current != NULL && current->tf != NULL);
+    struct trapframe *tf = current->tf;
+    uint64_t arg[5];
+    uint64_t num = tf->gpr.a0;
+    int ret = -E_INVAL;
+    if (num < NUM_SYSCALLS && syscalls[num] != NULL)
+    {
+        arg[0] = tf->gpr.a1;
+        arg[1] = tf->gpr.a2;
+        arg[2] = tf->gpr.a3;
+        arg[3] = tf->gpr.a4;
+        arg[4] = tf->gpr.a5;
+        ret = syscalls[num](arg);
+    }
+    tf->gpr.a0 = (intptr_t)ret;
+}
 
 
 

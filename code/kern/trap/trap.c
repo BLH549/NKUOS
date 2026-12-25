@@ -101,6 +101,109 @@ void kernel_execve_ret(struct trapframe *tf, uintptr_t kstacktop);
 
 
 //lab5 请补充你在lab5中的代码
+void exception_handler(struct trapframe *tf)
+{
+    switch (tf->cause)
+    {
+    case CAUSE_USER_ECALL:
+        /* ecall 固定为 32 位指令；先推进 epc 再分发系统调用，
+         * 保证父进程与 fork 子进程返回用户态后都从下一条指令继续执行。 */
+        tf->epc += 4;
+        syscall();
+        break;
+    case CAUSE_BREAKPOINT:
+        if (trap_in_kernel(tf))
+        {
+            /* 兼容 S 态经 ebreak（a7=10, a0=SYS_exec）触发的 kernel_execve 路径 */
+            if (tf->gpr.a7 == 10 && tf->gpr.a0 == SYS_exec && current != NULL)
+            {
+                tf->epc += 4;
+                syscall();
+                kernel_execve_ret(tf, current->kstack + KSTACKSIZE);
+            }
+            cprintf("Exception type: breakpoint\n");
+            cprintf("ebreak caught at 0x%016lx\n", (unsigned long)tf->epc);
+            unsigned short insn = *(const unsigned short *)tf->epc;
+            tf->epc += (insn & 3) == 3 ? 4 : 2;
+        }
+        else
+        {
+            cprintf("Exception type: breakpoint\n");
+            print_trapframe(tf);
+            if (current != NULL)
+            {
+                current->flags |= PF_EXITING;
+            }
+        }
+        break;
+    case CAUSE_ILLEGAL_INSTRUCTION:
+        cprintf("Exception type: Illegal instruction\n");
+        if (trap_in_kernel(tf))
+        {
+            cprintf("Illegal instruction caught at 0x%016lx\n", (unsigned long)tf->epc);
+            unsigned short insn = *(const unsigned short *)tf->epc;
+            tf->epc += (insn & 3) == 3 ? 4 : 2;
+        }
+        else
+        {
+            print_trapframe(tf);
+            if (current != NULL)
+            {
+                current->flags |= PF_EXITING;
+            }
+        }
+        break;
+    case CAUSE_MISALIGNED_FETCH:
+        cprintf("Instruction address misaligned\n");
+        goto unhandled_exc;
+    case CAUSE_FETCH_ACCESS:
+        cprintf("Instruction access fault\n");
+        goto unhandled_exc;
+    case CAUSE_MISALIGNED_LOAD:
+        cprintf("Load address misaligned\n");
+        goto unhandled_exc;
+    case CAUSE_LOAD_ACCESS:
+        cprintf("Load access fault\n");
+        goto unhandled_exc;
+    case CAUSE_MISALIGNED_STORE:
+        cprintf("Store/AMO address misaligned\n");
+        goto unhandled_exc;
+    case CAUSE_STORE_ACCESS:
+        cprintf("Store/AMO access fault\n");
+        goto unhandled_exc;
+    case CAUSE_SUPERVISOR_ECALL:
+        cprintf("Environment call from S-mode\n");
+        goto unhandled_exc;
+    case CAUSE_HYPERVISOR_ECALL:
+        cprintf("Environment call from H-mode\n");
+        goto unhandled_exc;
+    case CAUSE_MACHINE_ECALL:
+        cprintf("Environment call from M-mode\n");
+        goto unhandled_exc;
+    case CAUSE_FETCH_PAGE_FAULT:
+        cprintf("Instruction page fault\n");
+        goto unhandled_exc;
+    case CAUSE_LOAD_PAGE_FAULT:
+        cprintf("Load page fault\n");
+        goto unhandled_exc;
+    case CAUSE_STORE_PAGE_FAULT:
+        cprintf("Store/AMO page fault\n");
+        goto unhandled_exc;
+    default:
+        cprintf("Unknown exception: cause %lu\n", (unsigned long)tf->cause);
+    unhandled_exc:
+        print_trapframe(tf);
+        if (!trap_in_kernel(tf) && current != NULL)
+        {
+            current->flags |= PF_EXITING;
+        }
+        else
+        {
+            panic("unhandled exception");
+        }
+        break;
+    }
+}
 
 
 static inline void trap_dispatch(struct trapframe *tf)
