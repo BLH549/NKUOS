@@ -85,3 +85,36 @@ void wakeup_proc(struct proc_struct *proc)
 }
 
 //lab4 请补充你在lab4中的代码
+/* 在关中断临界区内通过统一调度类接口完成一次进程调度：
+ * 1) 清除当前进程的 need_resched；若仍为 PROC_RUNNABLE，则经 sched_class_enqueue()
+ *    重新放回运行队列（idleproc 在包装函数内被自动过滤，不进入队列）；
+ * 2) 调用 sched_class_pick_next() 选出下一个就绪进程并立即出队，维持“当前运行
+ *    进程不在运行队列中”的不变式；
+ * 3) 运行队列为空时回退到 idleproc；递增 runs，若目标变化则调用 proc_run() 切换。 */
+void schedule(void)
+{
+    bool intr_flag;
+    struct proc_struct *next;
+    local_intr_save(intr_flag);
+    {
+        current->need_resched = 0;
+        if (current->state == PROC_RUNNABLE)
+        {
+            sched_class_enqueue(current);
+        }
+        if ((next = sched_class_pick_next()) != NULL)
+        {
+            sched_class_dequeue(next);
+        }
+        if (next == NULL)
+        {
+            next = idleproc;
+        }
+        next->runs++;
+        if (next != current)
+        {
+            proc_run(next);
+        }
+    }
+    local_intr_restore(intr_flag);
+}
