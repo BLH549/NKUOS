@@ -1,0 +1,147 @@
+# Lab 6 进程调度实验报告
+
+## 一、小组成员、分工与实验环境
+
+本实验在 Lab 2 物理内存管理、Lab 3 异常与中断、Lab 4 虚拟内存与内核线程、Lab 5 用户程序与系统调用的基础上，引入面向接口的通用调度器框架（`struct sched_class` + `struct run_queue`），并依次接入 **Round Robin（时间片轮转）** 与 **Stride Scheduling（步进优先级调度）** 两种调度算法。
+
+| 小组成员 | 分工 | 独立维护的文件（相对 `code/`） | 主责模块与核心内容 |
+| --- | --- | --- | --- |
+| 柯云超（2413575） | A | `kern/schedule/sched.c`、`kern/process/switch.S`、`kern/trap/trap.c`、`kern/trap/trapentry.S`、`kern/syscall/syscall.c` | 调度框架 `schedule()`、任务二 `interrupt_handler()` 时钟节拍更新、任务三调度框架 6 项分析与完整流程图、前序陷入/切换/系统调用适配、两轮跨模块联调与 GDB 端到端跟踪、报告最终汇总 |
+| 待认领 | B | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 任务一 `alloc_proc()` Lab 6 字段初始化、前序进程管理、功能模块二 RR 调度算法与测试 |
+| 待认领 | C | `kern/mm/{default_pmm,pmm,vmm,kmalloc}.c`、`kern/schedule/default_sched_stride.c` | 内存管理前序补齐与自检、功能模块三 Stride 调度算法（斜堆、回绕边界、比例推导与定量对照） |
+
+详细分工与跨模块契约见 [Lab6-任务分工.md](资料/Lab6-任务分工.md)，全组提示词与迭代记录见 [prompt.md](prompt.md)。
+
+| 环境项 | A 联调与验证环境（2413575） | B 环境（待补充） | C 环境（待补充） |
+| --- | --- | --- | --- |
+| 操作系统 | WSL2 Ubuntu 22.04.5 LTS（Linux 6.6.87.2） | — | — |
+| RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | — | — |
+| QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | — | — |
+
+---
+
+## 二、章节整体逻辑线
+
+Lab 6 按照“**搭建解耦的调度框架 → 接通时钟节拍与 PCB 状态 → 实现基础轮转调度（RR）→ 无缝切换至优先级比例调度（Stride）**”的顺序逐步展开：
+
+1. **框架与状态准备（模块一）**：在 `proc_struct` 扩展 `rq`、`run_link`、`time_slice`、`lab6_run_pool`、`lab6_stride`、`lab6_priority` 并在 `alloc_proc()` 初始化（B）；在 `sched.h`/`sched.c` 以 `struct sched_class` 和 `struct run_queue` 抽象调度操作，把 `wakeup_proc()` 和 `schedule()` 从直接扫描 `proc_list` 改造为调用调度类接口（A）；在 `trap.c` 的 `IRQ_S_TIMER` 中将每次时钟中断通过 `sched_class_proc_tick(current)` 转发给当前调度类（A）。
+2. **轮转调度验证（模块二，第一轮联调）**：在 `default_sched.c` 基于双向循环链表实现 `default_sched_class`（`"RR_scheduler"`）（B），在 `sched_init()` 绑定后验证多进程公平分时轮转与时间片耗尽抢占。
+3. **优先级比例调度与切换验证（模块三，第二轮联调）**：在 `default_sched_stride.c` 基于 `libs/skew_heap.h` 斜堆与 32 位有符号差值溢出比较实现 `stride_sched_class`（`"stride_scheduler"`）（C），仅修改 `sched_init()` 一行指针绑定，即可通过 `SYS_lab6_set_priority` 与 `SYS_gettime` 验证按优先级比例分配 CPU 时间并完成 `make grade` 评分。
+
+### 完整进程调度流程图（时钟中断 → 节拍更新 → `schedule()` → `switch_to()`）
+
+```mermaid
+flowchart LR
+    T1["U 态用户进程运行"] --> T2["IRQ_S_TIMER 时钟中断<br/>__alltraps / SAVE_ALL"]
+    T2 --> T3["interrupt_handler<br/>clock_set_next_event()<br/>ticks++<br/>sched_class_proc_tick(current)"]
+    T3 --> T4["sched_class->proc_tick<br/>time_slice--<br/>若归零: need_resched = 1"]
+    T4 --> T5["trap() 返回 U 态边界<br/>检查 need_resched == 1"]
+    T5 --> T6["schedule() 关中断<br/>1. enqueue(current)<br/>2. next = pick_next()<br/>3. dequeue(next)"]
+    T6 --> T7["proc_run(next)<br/>切换 Sv39 satp + sfence.vma<br/>switch_to(prev, next)"]
+    T7 --> T8["__trapret / RESTORE_ALL<br/>设置 sscratch, sret<br/>进入新进程 U 态"]
+```
+
+---
+
+## 三、A · 调度框架、时钟中断与跨模块联调（柯云超，2413575）
+
+详细接口规格、代码分析与实测日志见 [A-spec.md](资料/A-spec.md) 与 [A-调度框架与时钟切换.md](资料/A-调度框架与时钟切换.md)，提示词与 bug 迭代见 [prompt.md](prompt.md)，原始日志见 [evidence/A-lab6](evidence/A-lab6/)。
+
+### 3.1 任务二：`interrupt_handler()` 时钟更新与核心前序适配
+
+- **时钟节拍转发（`code/kern/trap/trap.c`，标记 `//lab6 function1-2 2413575 update interrupt_handler`）**：保留所有 `IRQ_*` 分支，在 `IRQ_S_TIMER` 中依次执行 `clock_set_next_event()`、`ticks++`，以及在 `current != NULL` 时调用 `sched_class_proc_tick(current)`。同时明确不在 `IRQ_S_TIMER` 中调用 `print_ticks()`，避免 `-DDEBUG_GRADE` 在第 100 tick 触发 `panic` 而打断需运行 >200 ticks 的 `priority` 评分测试。
+- **通用调度器 `schedule()`（`code/kern/schedule/sched.c`）**：在 `local_intr_save` 临界区内清除 `need_resched`，仅对 `PROC_RUNNABLE` 且非 `idleproc` 的 `current` 调用 `sched_class_enqueue()`，经 `sched_class_pick_next()` 选中 `next` 后立即 `sched_class_dequeue(next)`（维持“当前运行进程不在 `rq` 中”的不变式），空队列回退 `idleproc`，递增 `runs` 并在目标变化时调用 `proc_run(next)`。保留 `#include <default_sched.h>` 与单一 `sched_init()` 定义，完全兼容 `tools/inject.py` 注入。
+- **上下文切换、陷入恢复与系统调用（`switch.S`、`trapentry.S`、`trap.c`、`syscall.c`）**：`switch_to` 按 `struct context` 14 槽位保存/恢复 `ra`、`sp`、`s0`–`s11`；`RESTORE_ALL` 依据 `SSTATUS_SPP` 维护 `sscratch`（返 U 态写回内核栈顶，返 S 态清零）并补充重叠安全的 `kernel_execve_ret`；`exception_handler` 对 `CAUSE_USER_ECALL` 先推进 `tf->epc += 4` 再分发；`syscall()` 按完整 64 位检查边界并衔接 Lab 5 九个调用与 Lab 6 的 `SYS_gettime(17)`、`SYS_lab6_set_priority(255)`。
+
+![分工 A 5 个核心文件零警告编译与边界核对](images/A-01-compile-a-files.png)
+
+*图 1　分工 A 维护的 5 个核心文件 `-Wall -Werror` 零告警编译、`git diff --stat` 文件边界核对及 `tools/inject.py` 锚点校验。*
+
+### 3.2 任务三：调度器框架六项核心分析摘要
+
+1. **`struct sched_class` 函数指针设计**：封装 `name`、`init`、`enqueue`、`dequeue`、`pick_next`、`proc_tick` 六成员，以策略模式实现机制与策略分离，避免核心代码硬编码特定算法。
+2. **`struct run_queue` 链表与斜堆双容器**：相比 Lab 5 线性扫描全进程链表 `proc_list`（$O(N)$），Lab 6 仅组织就绪进程；`run_list` 保障 RR 的 $O(1)$ 队尾插/队首取，`lab6_run_pool` 保障 Stride 的 $O(1)$ 取最小 stride 与均摊 $O(\log n)$ 增删，共享同一队列载体即可零侵入切换算法。
+3. **`sched_init()` / `wakeup_proc()` / `schedule()` 的解耦演进**：`wakeup_proc()` 新增 `if (proc != current) sched_class_enqueue(proc)`；`schedule()` 全面改为通过 `sched_class_*` 调度；`IRQ_S_TIMER` 由 Lab 5 每 tick 置 `need_resched=1` 演进为 `sched_class_proc_tick(current)`，确保 `MAX_TIME_SLICE=5` 真正生效。
+4. **调度类初始化流程**：`kern_init()` 中 `sched_init()` 必须早于 `proc_init()`（因 `proc_init()` 创建 `initproc` 后立刻 `wakeup_proc` 入队），完成 `sched_class` 指针绑定、`rq->max_time_slice = MAX_TIME_SLICE` 与 `sched_class->init(rq)`。
+5. **进程调度流程与 `need_resched`**：详见第二节流程图；`need_resched` 将异步时钟中断与真正切换解耦，确保不可抢占内核不会在持有内核数据结构临界区时被中断强行切走，仅在 `trap()` 返回用户态边界或 `cpu_idle()` 统一调度。
+6. **调度算法切换机制**：新增算法只需实现 5 个静态回调、导出 `struct sched_class` 并在 `sched_init()` 修改一行指针赋值即可生效，无需改动其他核心模块。
+
+### 3.3 端到端 GDB 跟踪与两轮联调摘要
+
+在独立验证沙箱中合入前序内存/进程与 RR/Stride 调度模块（正式仓库不修改 B/C 文件），完成从时钟中断到进程切换的 GDB 跟踪与两轮联调：
+
+- **独立模拟调度类验证（ASan+UBSan）**：直接编译真实 `code/kern/schedule/sched.c` 接入 `mock_scheduler`，通过 6 组回调顺序校验（`sched_init`、空队列回退 `idleproc`、重复 `wakeup_proc` 防二次入队、当前进程再次当选不调 `proc_run`、5 拍时间片耗尽 `PID 1→2` 且记录 `need_resched`/`runs`、阻塞与再唤醒），日志见 [mock-sched-callbacks.log](evidence/A-lab6/mock-sched-callbacks.log)。
+- **第一轮（`RR_scheduler`）**：`priority` 5 个子进程均约获 `868000`–`900000` 次迭代（`sched result: 1 1 1 1 1`），`matrix` 21 子进程交替完成（`matrix pass.`），`hello`/`pgdir`/`yield`/`exit`/`badarg`/`forktest`/`waitkill` 7 项回归全部 `[PASS]` 且 `init check memory pass.`。
+- **GDB 完整链路实测（[round1-rr-gdb-clock-to-switch.log](evidence/A-lab6/round1-rr-gdb-clock-to-switch.log)）**：
+  - `sched_init` 绑定 `default_sched_class`，`rq->max_time_slice = 5`；
+  - `interrupt_handler` 捕获 U 态 PID 3 的 `IRQ_S_TIMER`（`cause = 0x8000000000000005`、`epc = 0x8006da`、`ticks = 7`），经 `sched_class_proc_tick` 后 `time_slice: 1 → 0`、`need_resched: 0 → 1`；
+  - `trap()` 返回边界调用 `schedule()`（`rq->proc_num = 4`），`proc_run()` 将 `current` 从 PID 3（`pgdir = 0x805d5000`）切至 PID 4（`pgdir = 0x806dd000`），`switch_to` 在 Sv39 `$satp = 0x80000000000806dd` 下将 `$sp` 从 `0xffffffffc05d4e80` 切至 `0xffffffffc06dcee0`、`$ra` 切至 `forkret`（`0xffffffffc020420c`）；
+  - 随后在 PID 4 中验证 `SYS_gettime`（`a0 = 17`，`ticks = 8` → 返回 `a0 = 80` ms）。
+- **第二轮（`stride_scheduler`）**：仅切换 `sched_init()` 一行指针，`priority` 输出 `sched class: stride_scheduler`，PID 3–7（优先级 1–5）的 `acc` 为 `308000 / 476000 / 652000 / 804000 / 956000`（`sched result: 1 2 2 3 3`）；官方 `make grade`（含 `tools/inject.py`）得分 **60/60**。
+
+![第一轮联调 RR 下 priority 与 matrix 输出](images/A-02-round1-rr-priority-matrix.png)
+
+*图 2　第一轮联调（`RR_scheduler`，独立验证沙箱）下 `priority`（`1 1 1 1 1`）、`matrix`（`matrix pass.`）及 7 项前序回归全通过实测输出。*
+
+![GDB 跟踪前半段：时钟中断与时间片耗尽](images/A-03-gdb-clock-to-tick.png)
+
+*图 3　GDB 观测到 `sched_init` 绑定 `RR_scheduler`，`IRQ_S_TIMER`（`cause = 0x8000000000000005`）经 `sched_class_proc_tick` 消耗 `time_slice`（1→0）并置位 `need_resched`（0→1）。*
+
+![GDB 跟踪后半段：schedule 到 switch_to 切换](images/A-04-gdb-schedule-to-switch.png)
+
+*图 4　GDB 观测到 `schedule()` → `proc_run()` → `switch_to()` 切换 PID（3→4）、`$satp`、`$sp` 与 `$ra` 及 `SYS_gettime` 返回 `ticks * 10 = 80 ms`。*
+
+![第二轮联调 Stride 下 priority 输出](images/A-05-round2-stride-priority.png)
+
+*图 5　第二轮联调（`stride_scheduler`）下 `priority` 按优先级递增分配 CPU 时间（`sched result: 1 2 2 3 3`）及 Stride 模式下 GDB 斜堆与上下文切换核验。*
+
+---
+
+## 四、B · PCB 初始化与 Round Robin 调度（待 B 认领并汇总）
+
+> 待分工 B 完成后补充：
+> - 任务一 `alloc_proc()` Lab 6 新增字段初始化说明与前序进程管理适配；
+> - 功能模块二 RR 调度器（`RR_init`、`RR_enqueue`、`RR_dequeue`、`RR_pick_next`、`RR_proc_tick`）实现解析、边界条件处理、完整 Prompt 与迭代记录；
+> - Round Robin 算法优缺点、时间片大小权衡及拓展思考（优先级 RR、多核支持）。
+
+---
+
+## 五、C · 内存前序与 Stride Scheduling 调度（待 C 认领并汇总）
+
+> 待分工 C 完成后补充：
+> - 物理内存/虚拟内存/SLOB 前序自检结果；
+> - 功能模块三 Stride 调度器（`proc_stride_comp_f`、斜堆操作、`BIG_STRIDE` 选值与 32 位无符号回绕证明）实现解析、完整 Prompt 与迭代记录；
+> - Stride 分配时间片与优先级成正比的推导证明，以及 RR 与 Stride 在 `priority`/`matrix` 上的定量对比。
+
+---
+
+## 六、全组集成验收与 `make grade`
+
+> 当前为 A 侧在独立临时沙箱完成的双轮联调预验收结果（**60/60**，日志见 [round2-make-grade.log](evidence/A-lab6/round2-make-grade.log)）；待 B、C 合入 `lab6` 分支后，在正式 `code/` 目录复跑 `make grade` 并替换下方截图。
+
+![官方 make grade 60/60 满分结果](images/A-06-make-grade-60.png)
+
+*图 6　官方 `make grade` 完整通过输出（`lab6 injection complete`、`RR Scheduler: OK`、`Stride Scheduler: OK`、`priority: OK`、`Total Score: 60/60`；待 B/C 合入正式目录后可按 [A-截图操作指南.md](资料/A-截图操作指南.md) 复跑更新）。*
+
+---
+
+## 七、重要知识点与 OS 原理对照
+
+### 7.1 本实验重要知识点与 OS 原理的对应、关系与差异
+
+| 实验中的机制 / 数据结构 | 对应的 OS 原理概念 | 含义、关系与差异 |
+| --- | --- | --- |
+| `struct sched_class` 函数指针表 | 调度机制与调度策略分离（Linux `sched_class`） | **关系**：二者均通过抽象接口隔离核心调度流程与具体算法。**差异**：Linux 支持多调度类按优先级级联（`stop` → `dl` → `rt` → `fair/CFS` → `idle`），不同进程可分属不同调度类；uCore 全局仅激活单一 `sched_class`。 |
+| `IRQ_S_TIMER` + `time_slice` + `need_resched` | 抢占式分时调度与延迟抢占点 | **关系**：利用硬件周期时钟中断保证 CPU 控制权回到内核，防止用户进程无限占用 CPU。**差异**：现代 OS（如 Linux `PREEMPT`）允许在内核非原子区直接抢占；uCore 为不可抢占内核，仅在 `trap()` 返回 U 态边界检查 `need_resched`。 |
+| `struct run_queue`（`run_list` + `lab6_run_pool`） | 就绪队列（Ready Queue）与优先队列 | **关系**：只维护可运行进程集合，将选进程开销与总进程数解耦。**差异**：uCore 为单核全局唯一 `__rq`，无锁竞争（仅靠关本地中断保护）；现代多核 OS 为每核维护独立 `per-CPU rq` 并使用细粒度自旋锁。 |
+| `RR_scheduler`（`MAX_TIME_SLICE = 5`） | 时间片轮转调度（Round Robin） | **关系**：完全对应教材 RR 模型，追求响应时间公平与防饥饿。**差异**：实验使用固定 5 ticks（约 50 ms）静态时间片，未根据交互性或就绪队列长度动态调整。 |
+| `stride_scheduler`（`BIG_STRIDE` + 斜堆） | 比例份额调度（Proportional-Share / Stride Scheduling） | **关系**：用确定性步长替代彩票调度的随机性，使 CPU 份额正比于权重/优先级；斜堆与 Linux CFS 用红黑树维护最小 `vruntime` 的核心思想高度相通。**差异**：uCore 以 32 位回绕整数简化实现，且未处理新进程加入或长期睡眠进程唤醒时的 `stride` 追赶/补偿问题（CFS 会用 `min_vruntime` 限制睡眠进程醒来后过度垄断 CPU）。 |
+| `switch_to` + `proc_run`（`satp` + `sfence.vma`） | 上下文切换（Context Switch） | **关系**：同时切换内核执行流寄存器上下文与虚拟地址空间。**差异**：uCore 未启用 RISC-V ASID（地址空间标识符），每次切页表全量 `sfence.vma` 刷新 TLB；生产级内核结合 ASID 减少 TLB 失效开销，并在切至内核线程时采用 Lazy TLB 借用上一用户页表。 |
+
+### 7.2 OS 原理中重要但本实验未涉及的知识点
+
+1. **多核 SMP 调度与负载均衡（Load Balancing）**：虽然 `sched.h` 注释中预留了 `load_balance`/`get_proc` 设想，但实验仅支持单核，未涉及 `per-CPU` 运行队列、CPU 亲和性（Affinity）、工作窃取（Work Stealing）、核间中断（IPI Reschedule）以及 NUMA 感知调度。
+2. **多级反馈队列（MLFQ）与 I/O 交互式感知**：本实验只有纯计算型用户负载，没有磁盘/网络阻塞 I/O，未实现按进程阻塞行为动态升降优先级（防 I/O 密集型任务被 CPU 密集型任务饿死）及老化防饥饿机制。
+3. **实时调度算法（EDF、RMS）与优先级反转处理**：未涉及硬/软实时任务的截止期（Deadline）约束与准入控制，也未涉及高优先级任务等待低优先级任务持有的互斥锁时触发的**优先级反转（Priority Inversion）**及其解决方案（优先级继承 PIP、优先级天花板 PCP）。
+4. **内核抢占与睡眠/唤醒补偿**：uCore 内核线程不可被时钟中断抢占；同时 Stride 算法未处理进程长期睡眠后 `lab6_stride` 远落后于当前活跃进程而导致醒来后长时间独占 CPU 的“睡眠补偿/限幅”问题（如 Linux CFS 的 `min_vruntime` 钳制与 EEVDF 虚拟截止期）。
+5. **调度器与能源/异构架构协同（EAS / big.LITTLE）**：现代操作系统调度器还需结合 CPU 频率调节（DVFS）与大小核能效模型协同决策，这在当前教学内核中尚未覆盖。

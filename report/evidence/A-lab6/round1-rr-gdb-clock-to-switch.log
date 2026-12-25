@@ -1,0 +1,127 @@
+The target architecture is set to "riscv:rv64".
+0x0000000000001000 in ?? ()
+
+========== [Stage 1] sched_init: binding default_sched_class ==========
+Hardware assisted breakpoint 1 at 0xffffffffc0205620: file libs/list.h, line 42.
+
+Breakpoint 1, sched_init () at libs/list.h:42
+42	    elm->prev = elm->next = elm;
+kern_init () at kern/init/init.c:41
+41	    proc_init(); // init process table
+$1 = (struct sched_class *) 0xffffffffc02c2608 <default_sched_class>
+$2 = {name = 0xffffffffc0207c00 "RR_scheduler", init = 0xffffffffc0205512 <RR_init>, enqueue = 0xffffffffc0205594 <RR_enqueue>, dequeue = 0xffffffffc0205544 <RR_dequeue>, pick_next = 0xffffffffc020551e <RR_pick_next>, proc_tick = 0xffffffffc020552e <RR_proc_tick>}
+$3 = {run_list = {prev = 0xffffffffc02c6a70 <__rq>, next = 0xffffffffc02c6a70 <__rq>}, proc_num = 0, max_time_slice = 5, lab6_run_pool = 0x0}
+
+========== [Stage 2] syscall: SYS_lab6_set_priority (a0=255) ==========
+Hardware assisted breakpoint 2 at 0xffffffffc020586e: file kern/syscall/syscall.c, line 104.
+
+Breakpoint 2, syscall () at kern/syscall/syscall.c:104
+104	    assert(current != NULL && current->tf != NULL);
+$4 = 2
+$5 = 255
+$6 = 6
+$7 = 0x800108
+
+========== [Stage 3] interrupt_handler (IRQ_S_TIMER exhausting time_slice 1->0) ==========
+Hardware assisted breakpoint 3 at 0xffffffffc0200bc0: file kern/trap/trap.c, line 102.
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc04ccee0) at kern/trap/trap.c:102
+102	    switch (cause)
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc05d4ee0) at kern/trap/trap.c:102
+102	    switch (cause)
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc05d4ee0) at kern/trap/trap.c:102
+102	    switch (cause)
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc05d4ee0) at kern/trap/trap.c:102
+102	    switch (cause)
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc05d4ee0) at kern/trap/trap.c:102
+102	    switch (cause)
+
+Breakpoint 3, interrupt_handler (tf=0xffffffffc05d4ee0) at kern/trap/trap.c:102
+102	    switch (cause)
+$8 = 0x8000000000000005
+$9 = 0x8000000000046020
+$10 = 0x8006da
+$11 = 7
+$12 = 3
+$13 = 1
+$14 = 0
+
+========== [Stage 4] sched_class_proc_tick -> RR_proc_tick ==========
+Hardware assisted breakpoint 4 at 0xffffffffc02055f8: file kern/schedule/sched.c, line 39.
+
+Breakpoint 4, sched_class_proc_tick (proc=0xffffffffc04c7540) at kern/schedule/sched.c:39
+39	    if (proc != idleproc)
+$15 = 3
+$16 = 1
+$17 = 0
+0xffffffffc0200f36 in trap_dispatch (tf=<optimized out>) at kern/trap/trap.c:277
+277	        interrupt_handler(tf);
+--- after sched_class_proc_tick ---
+$18 = 3
+$19 = 0
+$20 = 1
+
+========== [Stage 5] schedule() invoked from trap() return boundary ==========
+Hardware assisted breakpoint 5 at 0xffffffffc0205724: file kern/sync/sync.h, line 13.
+
+Breakpoint 5, schedule () at kern/sync/sync.h:13
+13	    if (read_csr(sstatus) & SSTATUS_SIE)
+#0  schedule () at kern/sync/sync.h:13
+#1  0xffffffffc0200fdc in __alltraps () at kern/trap/trapentry.S:129
+Backtrace stopped: frame did not save the PC
+$21 = 3
+$22 = PROC_RUNNABLE
+$23 = 1
+$24 = 4
+
+========== [Stage 6] proc_run() & switch_to() context & satp switch ==========
+Hardware assisted breakpoint 6 at 0xffffffffc02042ae: file kern/process/proc.c, line 133.
+
+Breakpoint 6, proc_run (proc=proc@entry=0xffffffffc04c77b0) at kern/process/proc.c:133
+133	    if (proc == current)
+$25 = 3
+$26 = 4
+$27 = 0x805d5000
+$28 = 0x806dd000
+$29 = 4
+Hardware assisted breakpoint 7 at 0xffffffffc02054a8: file kern/process/switch.S, line 11.
+
+Breakpoint 7, switch_to () at kern/process/switch.S:11
+11	    STORE ra,  0*REGBYTES(a0)
+--- switch_to entry ---
+$30 = 0xffffffffc04c7570
+$31 = 0xffffffffc04c77e0
+$32 = 0xffffffffc05d4e80
+$33 = 0xffffffffc02042ee
+$34 = 0x80000000000806dd
+$35 = 0x0
+=> 0xffffffffc02054a8 <switch_to>:	sd	ra,0(a0)
+   0xffffffffc02054ac <switch_to+4>:	sd	sp,8(a0)
+   0xffffffffc02054b0 <switch_to+8>:	sd	s0,16(a0)
+42	    ret
+--- switch_to before ret (new kernel stack & ra loaded) ---
+=> 0xffffffffc0205510 <switch_to+104>:	ret
+   0xffffffffc0205512 <RR_init>:	li	a5,5
+$36 = 0xffffffffc06dcee0
+$37 = 0xffffffffc020420c
+$38 = 0x80000000000806dd
+
+========== [Stage 7] syscall: SYS_gettime (a0=17) ==========
+Hardware assisted breakpoint 8 at 0xffffffffc020586e: file kern/syscall/syscall.c, line 104.
+
+Breakpoint 8, syscall () at kern/syscall/syscall.c:104
+104	    assert(current != NULL && current->tf != NULL);
+
+Breakpoint 8, syscall () at kern/syscall/syscall.c:104
+104	    assert(current != NULL && current->tf != NULL);
+$39 = 4
+$40 = 17
+$41 = 8
+trap (tf=<optimized out>) at kern/trap/trap.c:308
+308	        current->tf = otf;
+$42 = 80
+[Inferior 1 (process 1) killed]

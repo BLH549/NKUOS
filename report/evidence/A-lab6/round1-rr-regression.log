@@ -1,0 +1,41 @@
+[PASS] hello
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "hello".
+  hello pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] pgdir
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "pgdir".
+  pgdir pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] yield
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "yield".
+  yield pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] exit
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "exit".
+  exit pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] badarg
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "badarg".
+  badarg pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] forktest
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "forktest".
+  forktest pass.
+  all user-mode processes have quit.
+  init check memory pass.
+[PASS] waitkill
+  sched class: RR_scheduler
+  kernel_execve: pid = 2, name = "waitkill".
+  all user-mode processes have quit.
+  init check memory pass.

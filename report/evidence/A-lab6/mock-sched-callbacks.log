@@ -1,0 +1,19 @@
+=== [Case 1] sched_init ===
+sched class: mock_scheduler
+  trace: init(max=5);
+=== [Case 2] Empty queue fallback to idleproc ===
+  trace: pick_next(NULL);  idle.runs=1 need_resched=0
+=== [Case 3] Wakeup P1 + duplicate wakeup guard ===
+  [warn] wakeup runnable process.
+  trace: enqueue(pid=1,num=1);  warn_count=1 rq.proc_num=1
+=== [Case 4] Switch idleproc -> P1, then P1 re-elected as current ===
+  idle->P1 trace: pick_next(pid=1);dequeue(pid=1,num=0);proc_run(0->1);  cur=1 p1.runs=1 rq.num=0
+  P1->P1   trace: enqueue(pid=1,num=1);pick_next(pid=1);dequeue(pid=1,num=0);  cur=1 p1.runs=2 need_resched=0
+=== [Case 5] Tick exhaustion on P1 -> switch to P2 (PID, need_resched, runs) ===
+  ticks    trace: proc_tick(pid=1,slice=4,resched=0);proc_tick(pid=1,slice=3,resched=0);proc_tick(pid=1,slice=2,resched=0);proc_tick(pid=1,slice=1,resched=0);proc_tick(pid=1,slice=0,resched=1);
+  P1->P2   trace: enqueue(pid=1,num=2);pick_next(pid=2);dequeue(pid=2,num=1);proc_run(1->2);  cur=2 p1.runs=2 p2.runs=1 p1.resched=0
+=== [Case 6] Block P2/P1 -> idleproc, tick idleproc, then wakeup P2 ===
+  block P2 trace: pick_next(pid=1);dequeue(pid=1,num=0);proc_run(2->1);  cur=1 rq.num=0
+  block P1 trace: pick_next(NULL);proc_run(1->0);  cur=0 idle.runs=2
+  wake  P2 trace: enqueue(pid=2,num=1);pick_next(pid=2);dequeue(pid=2,num=0);proc_run(0->2);  cur=2 p2.runs=2
+ALL 6 MOCK SCHEDULER CALLBACK CASES PASSED (ASan+UBSan clean)!

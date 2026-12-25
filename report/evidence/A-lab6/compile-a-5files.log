@@ -1,0 +1,25 @@
+=== Build Division A 5 objects via Makefile ===
+rm -f -r obj bin
++ make obj/kern/schedule/sched.o
++ cc kern/schedule/sched.c
++ make obj/kern/process/switch.o
++ cc kern/process/switch.S
++ make obj/kern/trap/trap.o
++ cc kern/trap/trap.c
++ make obj/kern/trap/trapentry.o
++ cc kern/trap/trapentry.S
++ make obj/kern/syscall/syscall.o
++ cc kern/syscall/syscall.c
+-rw-r--r-- 1 kyc kyc 4.6K Dec 25 21:48 obj/kern/process/switch.o
+-rw-r--r-- 1 kyc kyc  42K Dec 25 21:48 obj/kern/schedule/sched.o
+-rw-r--r-- 1 kyc kyc  41K Dec 25 21:48 obj/kern/syscall/syscall.o
+-rw-r--r-- 1 kyc kyc  84K Dec 25 21:48 obj/kern/trap/trap.o
+-rw-r--r-- 1 kyc kyc 4.4K Dec 25 21:48 obj/kern/trap/trapentry.o
+=== Strict -Wall -Werror check on all 5 files ===
++ cc -Wall -Werror kern/schedule/sched.c
++ cc -Wall -Werror kern/process/switch.S
++ cc -Wall -Werror kern/trap/trap.c
++ cc -Wall -Werror kern/trap/trapentry.S
++ cc -Wall -Werror kern/syscall/syscall.c
+ALL 5 A FILES COMPILED WITH ZERO WARNINGS!
+rm -f -r obj bin
