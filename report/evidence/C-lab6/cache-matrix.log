@@ -1,0 +1,125 @@
+OpenSBI v1.0
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : riscv-virtio,qemu
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 10000000Hz
+Platform Console Device   : uart8250
+Platform HSM Device       : ---
+Platform Reboot Device    : sifive_test
+Platform Shutdown Device  : sifive_test
+Firmware Base             : 0x80000000
+Firmware Size             : 252 KB
+Runtime SBI Version       : 0.3
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff (I)
+Domain0 Region01          : 0x0000000080000000-0x000000008003ffff ()
+Domain0 Region02          : 0x0000000000000000-0xffffffffffffffff (R,W,X)
+Domain0 Next Address      : 0x0000000080200000
+Domain0 Next Arg1         : 0x0000000087000000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART ISA             : rv64imafdcsuh
+Boot HART Features        : scounteren,mcounteren,time
+Boot HART PMP Count       : 16
+Boot HART PMP Granularity : 4
+Boot HART PMP Address Bits: 54
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x0000000000001666
+Boot HART MEDELEG         : 0x0000000000f0b509
+(THU.CST) os is loading ...
+
+Special kernel symbols:
+  entry  0xc0200060 (virtual)
+  etext  0xc020661e (virtual)
+  edata  0xc02b2080 (virtual)
+  end    0xc02b6568 (virtual)
+Kernel executable memory footprint: 730KB
+DTB Init
+HartID: 0
+DTB Address: 0x87000000
+Physical Memory from DTB:
+  Base: 0x0000000080000000
+  Size: 0x0000000008000000 (128 MB)
+  End:  0x0000000087ffffff
+DTB init completed
+memory management: default_pmm_manager
+physical memory: [0x0000000080000000, 0x0000000088000000)
+managed memory:  [0x0000000080000000, 0x0000000088000000)
+page descriptors: [0x00000000802b7000, 0x00000000804b7000), 32768 entries
+free memory:     [0x00000000804b7000, 0x0000000088000000), 31561 pages
+check_alloc_page() succeeded!
+check_pgdir() succeeded!
+check_boot_pgdir() succeeded!
+use SLOB allocator
+kmalloc_init() succeeded!
+check_vma_struct() succeeded!
+check_vmm() succeeded.
+sched class: stride_scheduler
+++ setup timer interrupts
+SLOB arena pages = 2
+kernel_execve: pid = 2, name = "matrix".
+pid 3 is running (1100 times)!.
+pid 3 done!.
+pid 5 is running (1400 times)!.
+pid 5 done!.
+pid 7 is running (5900 times)!.
+pid 7 done!.
+pid 9 is running (23500 times)!.
+pid 11 is running (3500 times)!.
+pid 11 done!.
+pid 4 is running (1100 times)!.
+pid 4 done!.
+pid 6 is running (2600 times)!.
+pid 6 done!.
+pid 8 is running (13100 times)!.
+pid 10 is running (41000 times)!.
+pid 13 is running (41000 times)!.
+fork ok.
+pid 16 is running (3500 times)!.
+pid 16 done!.
+pid 12 is running (15400 times)!.
+pid 12 done!.
+pid 17 is running (26600 times)!.
+pid 19 is running (37100 times)!.
+pid 21 is running (3500 times)!.
+pid 21 done!.
+pid 22 is running (33400 times)!.
+pid 14 is running (5900 times)!.
+pid 14 done!.
+pid 15 is running (26600 times)!.
+pid 18 is running (5900 times)!.
+pid 18 done!.
+pid 20 is running (15400 times)!.
+pid 23 is running (17900 times)!.
+pid 23 done!.
+pid 17 done!.
+pid 8 done!.
+pid 9 done!.
+pid 20 done!.
+pid 15 done!.
+pid 22 done!.
+pid 19 done!.
+pid 13 done!.
+pid 10 done!.
+matrix pass.
+all user-mode processes have quit.
+SLOB arena pages = 4
+SLOB arena pages = 4
+init memory: free pages 31557 -> 31555, heap bytes 704 -> 704
+init check memory pass.

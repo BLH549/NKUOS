@@ -92,4 +92,17 @@
 
 ## C · 内存前序与 Stride
 
-待分工 C 补充完整提示词、实现核对和验证记录。
+本轮使用 Codex。用户原始提示词如下，C 的范围来自 [分工文件](资料/Lab6-任务分工.md) 和 Lab6 手册。
+
+> 我负责C部分，我的队友已经把相关的部分都写好。请你拉取最新的代码简单测试一下，然后并完成我对应的C部分。确保实现没有问题
+
+**实现规格与核对。** 以队友提交 14d8865 为起点，沿用本组普通页复制方案，保持 PCB 和调度类接口不变。按最小累计值选择，斜堆维护进程集合，按优先级反比累加步长。由框架统一出队。用模差处理回绕，并检查零权重、极大权重、空队列、时间片耗尽和多轮出入队。对应实现、比较前提和实验数据见 [主报告第五节](report.md)。
+
+**调试记录。** 首次编译缺少空闲链表定义，GCC 15 还拒绝把整数直接传给 kva2page。补齐分配器并转换为指针后完成链接。原 QEMU 启动停在 OpenSBI，改用 -kernel 指明入口，沿用本组启动页表的临时恒等映射，跳到高地址后撤销。原版短测与理论比例有差距，另做延长观察和固定进程集合测试，保留两种结果。正式评分使用原版用户程序。
+
+**复现主机检查。** 在 code 目录使用 Bash 执行以下命令。
+
+```bash
+gcc -O1 -g -fno-builtin -nostdinc -Wall -Werror -Wno-unused -D__riscv_xlen=64 -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -Ilibs -Ikern/{debug,driver,trap,mm,libs,sync,process,schedule,syscall} ../report/资料/C-stride-test.c kern/schedule/default_sched_stride.c -o /tmp/lab6-stride-test
+/tmp/lab6-stride-test
+```

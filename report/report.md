@@ -8,15 +8,15 @@
 | --- | --- | --- | --- |
 | 柯云超（2413575） | A | `kern/schedule/sched.c`、`kern/process/switch.S`、`kern/trap/trap.c`、`kern/trap/trapentry.S`、`kern/syscall/syscall.c` | 调度框架 `schedule()`、任务二 `interrupt_handler()` 时钟节拍更新、任务三调度框架 6 项分析与完整流程图、前序陷入/切换/系统调用适配、两轮跨模块联调与 GDB 端到端跟踪、报告最终汇总 |
 | 匡航逸（2412235） | B | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 任务一 `alloc_proc()` Lab 6 字段初始化、前序进程管理、功能模块二 RR 调度算法与测试 |
-| 待认领 | C | `kern/mm/{default_pmm,pmm,vmm,kmalloc}.c`、`kern/schedule/default_sched_stride.c` | 内存管理前序补齐与自检、功能模块三 Stride 调度算法（斜堆、回绕边界、比例推导与定量对照） |
+| 刘华彬（2411238） | C | `kern/mm/{default_pmm,pmm,vmm,kmalloc}.c`、`kern/schedule/default_sched_stride.c` | 内存管理前序补齐与自检、功能模块三 Stride 调度算法（斜堆、回绕边界、比例推导与定量对照） |
 
 详细分工与跨模块契约见 [Lab6-任务分工.md](资料/Lab6-任务分工.md)，全组提示词与迭代记录见 [prompt.md](prompt.md)。
 
-| 环境项 | A 联调与验证环境（2413575） | B 环境（2412235） | C 环境（待补充） |
+| 环境项 | A 联调与验证环境（2413575） | B 环境（2412235） | C 环境（2411238） |
 | --- | --- | --- | --- |
-| 操作系统 | WSL2 Ubuntu 22.04.5 LTS（Linux 6.6.87.2） | WSL2 Ubuntu 24.04.4 LTS（Linux 6.6.87.2） | — |
-| RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | `riscv64-unknown-elf-gcc 13.2.0` | — |
-| QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | QEMU 8.2.2 / `gdb-multiarch 15.1` | — |
+| 操作系统 | WSL2 Ubuntu 22.04.5 LTS（Linux 6.6.87.2） | WSL2 Ubuntu 24.04.4 LTS（Linux 6.6.87.2） | Ubuntu 22.04.5 LTS |
+| RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | `riscv64-unknown-elf-gcc 13.2.0` | riscv64-unknown-elf-gcc 15.1.0 |
+| QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | QEMU 8.2.2 / `gdb-multiarch 15.1` | QEMU 7.0.0 / GDB 16.3.90 |
 
 ---
 
@@ -129,22 +129,55 @@ RR 的链表入队、出队和选取均为 $O(1)$，等时间片有利于响应�
 
 ---
 
-## 五、C · 内存前序与 Stride Scheduling 调度（待 C 认领并汇总）
+## 五、C · 内存前序与 Stride Scheduling（刘华彬，2411238）
 
-> 待分工 C 完成后补充：
-> - 物理内存/虚拟内存/SLOB 前序自检结果；
-> - 功能模块三 Stride 调度器（`proc_stride_comp_f`、斜堆操作、`BIG_STRIDE` 选值与 32 位无符号回绕证明）实现解析、完整 Prompt 与迭代记录；
-> - Stride 分配时间片与优先级成正比的推导证明，以及 RR 与 Stride 在 `priority`/`matrix` 上的定量对比。
+### 5.1 实现与接口
+
+内存部分按本组 `c78dbb8` 的普通页复制版本适配，沿用 First-Fit 分配器。根据 DTB 初始化可分配页，使用 Sv39 非叶目录项连接下级页表，叶项负责用户权限。fork 通过 `dup_mmap → copy_range` 复制用户页，回收时确认整张下级表已空才释放。SLOB 用持有页容量减去空闲块容量统计占用，避免原占位函数恒返回零。分配、页表、内核映射、kmalloc、VMA 和 VMM 六项启动自检均通过。
+
+调度策略只需在 `sched_init` 中把 `&default_sched_class` 换成 `&stride_sched_class`。本次先运行 RR，再切换并保留 Stride。两者共用 A 的时钟与调度路径，进程的优先级决定被选中的频率，每次可用的最大时间片仍是 5 ticks。
+
+| 接口 | 实现与检查点 |
+| --- | --- |
+| `stride_init` | 初始化链表、空堆、计数，保留有效的最大时间片。 |
+| `stride_enqueue` | 检查进程尚未入队，必要时补足时间片，插入斜堆并更新堆根、归属与计数。重新入队保留累计值。 |
+| `proc_stride_comp_f` | 由堆节点反查 PCB，按无符号差的最高位判断先后，归一化为 −1、0、1，满足斜堆对 −1 的精确判断。 |
+| `stride_pick_next` | 空堆返回 NULL。选中根后只增加一次步长，随后框架立即出队，期间没有其他堆操作。 |
+| `stride_dequeue` | 保存删除后的新堆根，清空节点指针和队列归属，递减计数。 |
+| `stride_proc_tick` | 消耗剩余时间片，到零置 `need_resched`，由返回路径决定何时调度。 |
+
+### 5.2 回绕与比例推导
+
+令 $B=2^{24}$，有效权重 $w=\max(1,priority)$，步长 $d=\max(1,\lfloor B/w\rfloor)$。两个下限分别防止除零和大权重导致步长停在零。对初值相同、持续就绪的固定集合，假设本轮最小累计值是 $m$，全部累计值都在 $[m,m+B]$。只把最小值增加至多 $B$，更新后仍在区间内。由归纳法，最大差始终不超过 $B<2^{31}$，所以即便跨过 32 位零点，模差最高位仍能判断先后。长期睡眠或很晚加入的进程可能超出这个范围，当前算法未补偿这类历史差距。
+
+经过 $n_i$ 次选择，进程 $i$ 的累计增量为 $n_i d_i$。各进程累计值之差有界，运行足够久时 $n_i/n_j$ 趋近 $d_j/d_i$，在取整误差较小时约为 $w_i/w_j$。当各进程都用满等长时间片时，调度次数比例也近似 CPU 时间比例。主动让出、阻塞和极大权重下的步长截断会影响该近似。
+
+### 5.3 同机对照
+
+下表按子进程优先级列出 `acc / time(ms)`。时间取子进程打印的系统时钟，`acc` 是忙循环次数，可用于对比相同负载的执行进度。
+
+| 权重 | [RR 原版](evidence/C-lab6/rr-priority.log) | [Stride 原版](evidence/C-lab6/stride-priority.log) | [Stride 延长观察](evidence/C-lab6/stride-priority-20s.log) |
+| --- | ---: | ---: | ---: |
+| 1 | 768000 / 2010 | 368000 / 2010 | 2712000 / 20010 |
+| 2 | 756000 / 2010 | 588000 / 2020 | 5264000 / 20010 |
+| 3 | 780000 / 2010 | 764000 / 2020 | 7764000 / 20010 |
+| 4 | 784000 / 2020 | 964000 / 2010 | 10240000 / 20010 |
+| 5 | 756000 / 2010 | 1148000 / 2010 | 12776000 / 20010 |
+| 相对权重 1 的次数比 | 1 / 0.98 / 1.02 / 1.02 / 0.98 | 1 / 1.60 / 2.08 / 2.62 / 3.12 | 1 / 1.94 / 2.86 / 3.78 / 4.71 |
+
+原版两秒内只有约 40 个完整时间片，各子进程第一次被选中时按默认权重 1 记账，运行后才设置各自权重。首轮、结束时刻以及整片粒度都会影响短时比例。仅在临时副本将 `priority.c` 的 `MAX_TIME` 从 2000 改为 20000 后重新构建，取整结果由 `1 2 2 3 3` 变为 `1 2 3 4 5`。另用 [主机测试](资料/C-stride-test.c) 连续选择 150000 次，五个固定权重的[实测次数](evidence/C-lab6/host.log)为 10000、20000、30000、40000、50000。
+
+[RR](evidence/C-lab6/rr-matrix.log) 和 [Stride](evidence/C-lab6/stride-matrix.log) 均完成 21/21 个矩阵子任务，堆占用均从 704 字节回到 704 字节。两次空闲物理页都减少 2 页。在临时副本的 `kallocated` 入口打印 `arena_pages`，[复测](evidence/C-lab6/cache-matrix.log) 显示 SLOB 持有页从 2 增至 4，恰好解释这两页差额。
 
 ---
 
 ## 六、全组集成验收与 `make grade`
 
-A 的独立临时副本曾完成双轮联调并得到 **60/60**，日志见 [round2-make-grade.log](evidence/A-lab6/round2-make-grade.log)。当前进程与 RR 实现在临时副本接入 Lab5 内存和 QEMU 8.2 启动依赖，通过教师 RR 用例和 11 个用户程序。原始评分在链接阶段报 `undefined reference to stride_sched_class`，见 [评分输出](evidence/B-lab6/official-grade.log) 与 [链接诊断](evidence/B-lab6/official-grade-build.log)。C 完成内存与 Stride 后，再进行正式目录的整体验收。
+A 的独立临时副本曾完成双轮联调并得到 **60/60**，日志见 [round2-make-grade.log](evidence/A-lab6/round2-make-grade.log)。当前进程与 RR 实现在临时副本接入 Lab5 内存和 QEMU 8.2 启动依赖，通过教师 RR 用例和 11 个用户程序。原始评分在链接阶段报 `undefined reference to stride_sched_class`，见 [评分输出](evidence/B-lab6/official-grade.log) 与 [链接诊断](evidence/B-lab6/official-grade-build.log)。合并 C 的实现后，在正式目录执行 `make grade` 得到 [60/60](evidence/C-lab6/grade.log)。本机 QEMU 7 的 OpenSBI 在原 loader 参数下显示下一跳为零，因此统一使用 `-kernel` 启动，评分项、断言和分值均保持原样。
 
 ![官方 make grade 60/60 满分结果](images/A-06-make-grade-60.png)
 
-*图 6　A 的临时集成副本评分输出：`lab6 injection complete`、`RR Scheduler: OK`、`Stride Scheduler: OK`、`priority: OK`、`Total Score: 60/60`。C 合入后可按 [A-截图操作指南.md](资料/A-截图操作指南.md) 复跑正式目录评分。*
+*图 6　A 的临时集成副本评分输出：`lab6 injection complete`、`RR Scheduler: OK`、`Stride Scheduler: OK`、`priority: OK`、`Total Score: 60/60`。可按 [A-截图操作指南.md](资料/A-截图操作指南.md) 复跑正式目录评分。*
 
 ---
 
