@@ -1,0 +1,8 @@
+PASS final proc compile: -Wall -Werror
+PASS final proc object identical after removing debug information
+PASS doc links and wording: B-spec.md
+PASS doc links and wording: B-prompts.md
+PASS doc links and wording: B-PCB与RR调度.md
+PASS verification script syntax
+PASS code scope: proc.c and default_sched.c only
+PASS 11 user programs, PCB and rollback checks, host RR and GDB checks recorded in summary.json

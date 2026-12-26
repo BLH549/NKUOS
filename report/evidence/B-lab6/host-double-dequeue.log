@@ -1,0 +1,2 @@
+$ /home/khy/.cache/nkuos-lab6-b/run-w6z2sowm/rr-test double-dequeue
+ASSERT kern/schedule/default_sched.c:39: assertion failed: proc->rq == rq

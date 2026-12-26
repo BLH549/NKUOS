@@ -1,0 +1,13 @@
+0x0000000000001000 in ?? ()
+Breakpoint 1 at 0xffffffffc0205210: file kern/process/proc.c, line 953.
+
+Breakpoint 1, init_main (arg=0x0) at kern/process/proc.c:953
+953	    size_t available_pages = nr_free_pages();
+[memory before] free=31564 arenas=2 total=31566
+Breakpoint 2 at 0xffffffffc020031c: file kern/debug/kmonitor.c, line 86.
+
+Breakpoint 2, kmonitor (tf=tf@entry=0x0) at kern/debug/kmonitor.c:86
+86	    cprintf("Welcome to the kernel debug monitor!!\n");
+[memory after] free=31562 arenas=4 total=31566
+[B memory] free pages plus SLOB arenas conserved: PASS
+[Inferior 1 (process 1) detached]

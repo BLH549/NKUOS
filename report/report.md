@@ -7,16 +7,16 @@
 | 小组成员 | 分工 | 独立维护的文件（相对 `code/`） | 主责模块与核心内容 |
 | --- | --- | --- | --- |
 | 柯云超（2413575） | A | `kern/schedule/sched.c`、`kern/process/switch.S`、`kern/trap/trap.c`、`kern/trap/trapentry.S`、`kern/syscall/syscall.c` | 调度框架 `schedule()`、任务二 `interrupt_handler()` 时钟节拍更新、任务三调度框架 6 项分析与完整流程图、前序陷入/切换/系统调用适配、两轮跨模块联调与 GDB 端到端跟踪、报告最终汇总 |
-| 待认领 | B | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 任务一 `alloc_proc()` Lab 6 字段初始化、前序进程管理、功能模块二 RR 调度算法与测试 |
+| 匡航逸（2412235） | B | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 任务一 `alloc_proc()` Lab 6 字段初始化、前序进程管理、功能模块二 RR 调度算法与测试 |
 | 待认领 | C | `kern/mm/{default_pmm,pmm,vmm,kmalloc}.c`、`kern/schedule/default_sched_stride.c` | 内存管理前序补齐与自检、功能模块三 Stride 调度算法（斜堆、回绕边界、比例推导与定量对照） |
 
 详细分工与跨模块契约见 [Lab6-任务分工.md](资料/Lab6-任务分工.md)，全组提示词与迭代记录见 [prompt.md](prompt.md)。
 
-| 环境项 | A 联调与验证环境（2413575） | B 环境（待补充） | C 环境（待补充） |
+| 环境项 | A 联调与验证环境（2413575） | B 环境（2412235） | C 环境（待补充） |
 | --- | --- | --- | --- |
-| 操作系统 | WSL2 Ubuntu 22.04.5 LTS（Linux 6.6.87.2） | — | — |
-| RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | — | — |
-| QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | — | — |
+| 操作系统 | WSL2 Ubuntu 22.04.5 LTS（Linux 6.6.87.2） | WSL2 Ubuntu 24.04.4 LTS（Linux 6.6.87.2） | — |
+| RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | `riscv64-unknown-elf-gcc 13.2.0` | — |
+| QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | QEMU 8.2.2 / `gdb-multiarch 15.1` | — |
 
 ---
 
@@ -97,12 +97,35 @@ flowchart LR
 
 ---
 
-## 四、B · PCB 初始化与 Round Robin 调度（待 B 认领并汇总）
+## 四、B · PCB 初始化与 Round Robin 调度（匡航逸，2412235）
 
-> 待分工 B 完成后补充：
-> - 任务一 `alloc_proc()` Lab 6 新增字段初始化说明与前序进程管理适配；
-> - 功能模块二 RR 调度器（`RR_init`、`RR_enqueue`、`RR_dequeue`、`RR_pick_next`、`RR_proc_tick`）实现解析、边界条件处理、完整 Prompt 与迭代记录；
-> - Round Robin 算法优缺点、时间片大小权衡及拓展思考（优先级 RR、多核支持）。
+实现范围为 `code/kern/process/proc.c` 与 `code/kern/schedule/default_sched.c`。接口约定见 [B-spec.md](资料/B-spec.md)，完整提示词见 [B-prompts.md](资料/B-prompts.md)，核心函数、六项分析和验证记录见 [B-PCB与RR调度.md](资料/B-PCB与RR调度.md)。
+
+### 4.1 PCB 与进程生命周期
+
+`alloc_proc()` 保留原 PCB 初始化，设置 `rq = NULL`、自环 `run_link`、`time_slice = 0`、空斜堆节点、`lab6_stride = 0` 和 `lab6_priority = 1`。新进程在完成内核栈、地址空间和初始现场之后，经 `wakeup_proc()` 入队。
+
+进程路径沿用 Lab5 的普通页复制实现，补齐 idle/init、内核线程、fork、ELF 装载、exec、wait、exit、yield 和 kill。Lab6 的 `kernel_thread_entry` 直接调用线程函数，初始 `sp` 因此指向 trapframe 底部，C 调用栈向低地址增长，保留栈顶帧；`sret` 通过 `SPIE` 恢复中断。`proc_run()` 在关中断区间切换 `current`、Sv39 页表和执行上下文。`KERNEL_EXECVE2` 与 `lab6_set_priority()` 保留原接口。
+
+`do_exit()` 释放用户映像并进入僵尸态，`do_wait()` 再释放内核栈和 PCB。init 回收全部后核对父子链、PID 哈希、进程总数、运行队列归属与堆对象计数，并记录可用物理页。SLOB 保留的缓存页在独立 GDB 检查中与 PMM 空闲页相加，验证两者总数守恒。
+
+### 4.2 RR 接口与运行队列
+
+`RR_init()` 建立空队列，最大时间片未配置时设置为 `MAX_TIME_SLICE = 5`。`RR_enqueue()` 用 `list_add_before()` 尾插，保留有效剩余时间片，失效时补足，并同步 `rq` 与 `proc_num`。`RR_dequeue()` 用 `list_del_init()` 移除节点、清空所属队列并减计数。`RR_pick_next()` 只返回队首，框架随后统一出队。`RR_proc_tick()` 将正时间片减一，耗尽时置 `need_resched`。重复入队、错误队列出队和重复出队由断言拒绝。
+
+Lab5 的 `proc_list` 保存全部已登记进程，唤醒只改变状态；Lab6 的运行队列只保存就绪且等待 CPU 的进程，`wakeup_proc()` 还要将新就绪进程交给当前调度类入队。若保留旧版唤醒逻辑，`schedule()` 将看不到已经唤醒的进程。
+
+### 4.3 验证与 RR 对照数据
+
+两个源文件通过 `-Wall -Werror` 编译，真实 RR 源码通过 ASan/UBSan 主机检查。临时集成副本通过教师 RR 用例、PCB 全字段初始化、分配失败和五条 fork 失败回滚检查，以及 `hello`、`exit`、`testbss`、`forktest`、`badarg`、`yield`、`matrix`、`spin`、`waitkill`、`forktree`、`priority`。依赖来源和原始日志见 [验证汇总](evidence/B-lab6/summary.json)。
+
+`priority` 的五个子进程优先级为 1–5，`acc` 分别为 `1040000 / 1084000 / 1076000 / 1056000 / 932000`，相对优先级 1 的比值为 `1.000 / 1.042 / 1.035 / 1.015 / 0.896`，原程序输出 `sched result: 1 1 1 1 1`。RR 使用相同时间片，优先级字段不改变 CPU 份额。进程启动、结束时间与 QEMU 宿主调度造成有限运行区间内的差异。 [原始输出](evidence/B-lab6/rr-priority.log)
+
+### 4.4 时间片与拓展分析
+
+RR 的链表入队、出队和选取均为 $O(1)$，等时间片有利于响应公平；它不区分紧急程度和计算需求。当前时钟间隔约 10 ms，5 ticks 对应约 50 ms。时间片缩短会降低等待下一轮的时间，同时增加上下文切换和缓存失效开销；时间片增大可减少切换，但交互响应变慢，足够大时趋近先来先服务。
+
+优先级 RR 的提示词需补充优先级范围、各优先级内的轮转规则、跨队列选择、动态调整和防饥饿策略。多核版本还需每核运行队列、自旋锁、每核 `current`、迁移锁序、跨核重调度与竞争测试。当前实现采用单 hart 和关本地中断的同步方式。
 
 ---
 
@@ -117,11 +140,11 @@ flowchart LR
 
 ## 六、全组集成验收与 `make grade`
 
-> 当前为 A 侧在独立临时沙箱完成的双轮联调预验收结果（**60/60**，日志见 [round2-make-grade.log](evidence/A-lab6/round2-make-grade.log)）；待 B、C 合入 `lab6` 分支后，在正式 `code/` 目录复跑 `make grade` 并替换下方截图。
+A 的独立临时副本曾完成双轮联调并得到 **60/60**，日志见 [round2-make-grade.log](evidence/A-lab6/round2-make-grade.log)。当前进程与 RR 实现在临时副本接入 Lab5 内存和 QEMU 8.2 启动依赖，通过教师 RR 用例和 11 个用户程序。原始评分在链接阶段报 `undefined reference to stride_sched_class`，见 [评分输出](evidence/B-lab6/official-grade.log) 与 [链接诊断](evidence/B-lab6/official-grade-build.log)。C 完成内存与 Stride 后，再进行正式目录的整体验收。
 
 ![官方 make grade 60/60 满分结果](images/A-06-make-grade-60.png)
 
-*图 6　官方 `make grade` 完整通过输出（`lab6 injection complete`、`RR Scheduler: OK`、`Stride Scheduler: OK`、`priority: OK`、`Total Score: 60/60`；待 B/C 合入正式目录后可按 [A-截图操作指南.md](资料/A-截图操作指南.md) 复跑更新）。*
+*图 6　A 的临时集成副本评分输出：`lab6 injection complete`、`RR Scheduler: OK`、`Stride Scheduler: OK`、`priority: OK`、`Total Score: 60/60`。C 合入后可按 [A-截图操作指南.md](资料/A-截图操作指南.md) 复跑正式目录评分。*
 
 ---
 

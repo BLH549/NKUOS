@@ -1,0 +1,4 @@
+$ make grade GDB=gdb-multiarch DEFS=-march=rv64imac_zicsr_zifencei -mabi=lp64
+lab6 injection complete
+priority:                gmake build-priority failed
+make: *** [Makefile:272: grade] Error 1

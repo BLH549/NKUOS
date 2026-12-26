@@ -1,0 +1,1 @@
+$ riscv64-unknown-elf-gcc -mcmodel=medany -O2 -std=gnu99 -fno-builtin -Wall -Werror -Wno-unused -nostdinc -march=rv64imac_zicsr_zifencei -mabi=lp64 -g -Ilibs -Ikern/debug -Ikern/driver -Ikern/trap -Ikern/mm -Ikern/libs -Ikern/sync -Ikern/fs -Ikern/process -Ikern/schedule -Ikern/syscall -c kern/process/proc.c -o /home/khy/.cache/nkuos-lab6-b/run-w6z2sowm/proc.o

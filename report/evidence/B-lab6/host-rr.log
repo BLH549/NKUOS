@@ -1,0 +1,5 @@
+$ /home/khy/.cache/nkuos-lab6-b/run-w6z2sowm/rr-test
+PASS init: empty queue, default and configured quantum
+PASS FIFO: A,B -> B,A; pick_next leaves queue intact
+PASS enqueue: zero, negative, oversized and valid remaining slices
+PASS ticks: last tick, exhausted slice, existing reschedule request

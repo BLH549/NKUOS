@@ -1,0 +1,19 @@
+$ bash -lc uname -sr; cat /etc/os-release; riscv64-unknown-elf-gcc --version | head -n 1; qemu-system-riscv64 --version | head -n 1; gdb-multiarch --version | head -n 1; gcc --version | head -n 1
+Linux 6.6.87.2-microsoft-standard-WSL2
+PRETTY_NAME="Ubuntu 24.04.4 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.4 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=noble
+LOGO=ubuntu-logo
+riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+GNU gdb (Ubuntu 15.1-1ubuntu1~24.04.1) 15.1
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0

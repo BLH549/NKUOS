@@ -1,0 +1,75 @@
+{
+  "workspace": "/home/khy/.cache/nkuos-lab6-b/run-w6z2sowm",
+  "checks": {
+    "compile_b": "PASS",
+    "host_rr": "PASS",
+    "hello": "PASS",
+    "exit": "PASS",
+    "testbss": "PASS",
+    "forktest": "PASS",
+    "badarg": "PASS",
+    "yield": "PASS",
+    "matrix": "PASS",
+    "spin": "PASS",
+    "waitkill": "PASS",
+    "forktree": "PASS",
+    "priority": "PASS",
+    "gdb_priority": "PASS",
+    "gdb_matrix": "PASS"
+  },
+  "base": "27e9d0f3e6122808617f96a8db00f491f2086342",
+  "source_sha256": {
+    "kern/process/proc.c": "04e7ce50381a4c97548883e37f89b75603afe02f7f1afcb61d9eac6c059218f9",
+    "kern/schedule/default_sched.c": "0c1cd48ded9c34b24ab4d7b1757762d79a557fe2cf06fd1c64a55429a2b34791"
+  },
+  "temporary_dependencies": {
+    "commit": "c78dbb8",
+    "files": [
+      "kern/mm/default_pmm.c",
+      "kern/mm/pmm.c",
+      "kern/mm/vmm.c",
+      "kern/mm/kmalloc.c",
+      "kern/init/entry.S"
+    ]
+  },
+  "official_grade_pass": false,
+  "official_grade_dependency": "stride_sched_class is not implemented",
+  "rr_priority": [
+    {
+      "pid": 3,
+      "priority": 1,
+      "acc": 1040000,
+      "time_ms": 2040,
+      "ratio": 1.0
+    },
+    {
+      "pid": 4,
+      "priority": 2,
+      "acc": 1084000,
+      "time_ms": 2050,
+      "ratio": 1.0423076923076924
+    },
+    {
+      "pid": 5,
+      "priority": 3,
+      "acc": 1076000,
+      "time_ms": 2070,
+      "ratio": 1.0346153846153847
+    },
+    {
+      "pid": 6,
+      "priority": 4,
+      "acc": 1056000,
+      "time_ms": 2080,
+      "ratio": 1.0153846153846153
+    },
+    {
+      "pid": 7,
+      "priority": 5,
+      "acc": 932000,
+      "time_ms": 2010,
+      "ratio": 0.8961538461538462
+    }
+  ],
+  "final_source_check": "EOF whitespace cleanup; stripped object identical to runtime-tested object"
+}

@@ -1,0 +1,54 @@
+0x0000000000001000 in ?? ()
+Breakpoint 1 at 0xffffffffc0205210: file kern/process/proc.c, line 953.
+
+Breakpoint 1, init_main (arg=0x0) at kern/process/proc.c:953
+953	    size_t available_pages = nr_free_pages();
+[memory before] free=31564 arenas=2 total=31566
+Breakpoint 2 at 0xffffffffc020577a: file kern/schedule/default_sched.c, line 63.
+
+Breakpoint 2, RR_proc_tick (rq=0xffffffffc02af938 <__rq>, proc=0xffffffffc04b0540) at kern/schedule/default_sched.c:63
+63	    if (proc->time_slice > 0)
+[tick before] pid=3 slice=1 need=0 queue=3
+#0  RR_proc_tick (rq=0xffffffffc02af938 <__rq>, proc=0xffffffffc04b0540) at kern/schedule/default_sched.c:63
+#1  0xffffffffc0200f04 in trap_dispatch (tf=<optimized out>) at kern/trap/trap.c:277
+#2  trap (tf=<optimized out>) at kern/trap/trap.c:306
+#3  0xffffffffc0200fa4 in __alltraps () at kern/trap/trapentry.S:129
+Backtrace stopped: frame did not save the PC
+0xffffffffc0200f04 in trap_dispatch (tf=<optimized out>) at kern/trap/trap.c:277
+277	        interrupt_handler(tf);
+[tick after] pid=3 slice=0 need=1
+Breakpoint 3 at 0xffffffffc020582e: file kern/schedule/default_sched.c, line 23.
+
+Breakpoint 3, RR_enqueue (rq=0xffffffffc02af938 <__rq>, proc=0xffffffffc04b0540) at kern/schedule/default_sched.c:23
+23	    assert(proc->rq == NULL);
+[enqueue before] slice=0 queue=3
+0xffffffffc0205b68 in sched_class_enqueue (proc=<optimized out>) at kern/schedule/sched.c:22
+22	        sched_class->enqueue(rq, proc);
+[enqueue after] slice=5 queue=4 owner=1
+Breakpoint 4 at 0xffffffffc02058d4: RR_pick_next. (2 locations)
+
+Breakpoint 4.1, RR_pick_next (rq=0xffffffffc02af938 <__rq>) at kern/schedule/default_sched.c:51
+51	    if (list_empty(&rq->run_list))
+0xffffffffc0205afc in sched_class_pick_next () at kern/schedule/sched.c:35
+35	    return sched_class->pick_next(rq);
+Value returned is $1 = (struct proc_struct *) 0xffffffffc04b07b0
+[pick] pid=4 queue=4
+Breakpoint 5 at 0xffffffffc0205794: file kern/schedule/default_sched.c, line 39.
+
+Breakpoint 5, RR_dequeue (rq=0xffffffffc02af938 <__rq>, proc=0xffffffffc04b07b0) at kern/schedule/default_sched.c:39
+39	    assert(proc->rq == rq);
+schedule () at kern/schedule/sched.c:117
+117	        next->runs++;
+[dequeue] pid=4 queue=3 owner_null=1
+Breakpoint 6 at 0xffffffffc02042cc: file kern/process/proc.c, line 132.
+
+Breakpoint 6, proc_run (proc=proc@entry=0xffffffffc04b07b0) at kern/process/proc.c:132
+132	    if (proc == current)
+[switch] from=3 to=4 next_slice=5
+Breakpoint 7 at 0xffffffffc020031c: file kern/debug/kmonitor.c, line 86.
+
+Breakpoint 7, kmonitor (tf=tf@entry=0x0) at kern/debug/kmonitor.c:86
+86	    cprintf("Welcome to the kernel debug monitor!!\n");
+[memory after] free=31564 arenas=2 total=31566
+[B memory] free pages plus SLOB arenas conserved: PASS
+[Inferior 1 (process 1) detached]

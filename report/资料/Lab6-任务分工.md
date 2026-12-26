@@ -7,7 +7,7 @@
 | 分工 | 独立维护的文件 | 主要验收 | 工作量安排 |
 | --- | --- | --- | --- |
 | A（柯云超，2413575） | `kern/schedule/sched.c`、`kern/process/switch.S`、`kern/trap/trap.c`、`kern/trap/trapentry.S`、`kern/syscall/syscall.c` | 从时钟中断跟到进程切换，完成两轮联调 | 负责跨模块调试、框架流程图和最终汇总 |
-| B | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 首次启动、父子等待回收、RR 轮转 | 进程相关的前序代码最多，配套实现较简单的链表调度 |
+| B（匡航逸，2412235） | `kern/process/proc.c`、`kern/schedule/default_sched.c` | 首次启动、父子等待回收、RR 轮转 | 进程相关的前序代码最多，配套实现较简单的链表调度 |
 | C | `kern/mm/{default_pmm,pmm,vmm,kmalloc}.c`、`kern/schedule/default_sched_stride.c` | 内存自检、斜堆顺序、按优先级分配 CPU | 负责回绕边界、比例推导和定量对照 |
 
 ## Lab6 验收分工
