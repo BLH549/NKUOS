@@ -76,6 +76,7 @@ typedef struct bigblock bigblock_t;
 static slob_t arena = {.next = &arena, .units = 1};
 static slob_t *slobfree = &arena;
 static bigblock_t *bigblocks;
+static size_t arena_pages;
 
 static void *__slob_get_free_pages(gfp_t gfp, int order)
 {
@@ -89,7 +90,7 @@ static void *__slob_get_free_pages(gfp_t gfp, int order)
 
 static inline void __slob_free_pages(unsigned long kva, int order)
 {
-	free_pages(kva2page(kva), 1 << order);
+        free_pages(kva2page((void *)kva), 1 << order);
 }
 
 static void slob_free(void *b, int size);
@@ -150,6 +151,7 @@ static void *slob_alloc(size_t size, gfp_t gfp, int align)
 
 			slob_free(cur, PAGE_SIZE);
 			spin_lock_irqsave(&slob_lock, flags);
+			arena_pages++;
 			cur = slobfree;
 		}
 	}
@@ -205,16 +207,17 @@ kmalloc_init(void)
 	cprintf("kmalloc_init() succeeded!\n");
 }
 
-size_t
-slob_allocated(void)
-{
-	return 0;
-}
 
 size_t
 kallocated(void)
 {
-	return slob_allocated();
+	unsigned long flags;
+	spin_lock_irqsave(&slob_lock, flags);
+	size_t bytes = arena_pages * PAGE_SIZE;
+	for (slob_t *block = arena.next; block != &arena; block = block->next)
+		bytes -= block->units * SLOB_UNIT;
+	spin_unlock_irqrestore(&slob_lock, flags);
+	return bytes;
 }
 
 static int find_order(int size)

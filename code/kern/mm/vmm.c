@@ -178,31 +178,56 @@ int mm_map(struct mm_struct *mm, uintptr_t addr, size_t len, uint32_t vm_flags,
 
     assert(mm != NULL);
 
-    int ret = -E_INVAL;
-
-    struct vma_struct *vma;
-    if ((vma = find_vma(mm, start)) != NULL && end > vma->vm_start)
-    {
-        goto out;
+    list_entry_t *list = &mm->mmap_list;
+    for (list_entry_t *le = list_next(list); le != list; le = list_next(le)) {
+        struct vma_struct *existing = le2vma(le, list_link);
+        if (existing->vm_start >= end) {
+            break;
+        }
+        if (start < existing->vm_end) {
+            return -E_INVAL;
+        }
     }
-    ret = -E_NO_MEM;
 
-    if ((vma = vma_create(start, end, vm_flags)) == NULL)
+    struct vma_struct *vma = vma_create(start, end, vm_flags);
+    if (vma == NULL)
     {
-        goto out;
+        return -E_NO_MEM;
     }
     insert_vma_struct(mm, vma);
     if (vma_store != NULL)
     {
         *vma_store = vma;
     }
-    ret = 0;
-
-out:
-    return ret;
+    return 0;
 }
 
-//lab5  请补充你在lab5中的代码
+//lab5 function3 2413575
+int dup_mmap(struct mm_struct *to, struct mm_struct *from)
+{
+    assert(to != NULL && from != NULL);
+    list_entry_t *list = &(from->mmap_list), *le = list;
+    while ((le = list_prev(le)) != list)
+    {
+        struct vma_struct *vma = le2vma(le, list_link);
+        struct vma_struct *nvma = vma_create(vma->vm_start, vma->vm_end, vma->vm_flags);
+        if (nvma == NULL)
+        {
+            return -E_NO_MEM;
+        }
+        /* 先将新 VMA 挂入目标 mm，再复制页映射，确保中途 OOM 时 exit_mmap 可完整回收。 */
+        insert_vma_struct(to, nvma);
+        bool share = 0;
+        int ret = copy_range(to->pgdir, from->pgdir, vma->vm_start, vma->vm_end, share);
+        if (ret != 0)
+        {
+            return ret;
+        }
+    }
+    return 0;
+}
+
+
 
 void exit_mmap(struct mm_struct *mm)
 {
