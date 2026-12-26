@@ -1,15 +1,13 @@
-# Lab 6 进程调度 · 提示词与迭代记录
+# Lab 6 提示词与执行记录
 
-## A · 调度框架、时钟中断与陷入/系统调用（柯云超，2413575）
+每人只列一份最终提示词。`[PROMPT]` 保留任务原文，`[RELY]` 列出依据，`[SPEC]` 说明实现要求，`[CHECK]` 给出验收条件。A、B 按组员留存的提示词重新分段，A 的依赖清单按原文整理。C 的首段是用户原话，后三段依据分工和手册补全。
 
-分支：`lab6` · 基线提交：`b7cc94d`（原始导入 `9941e11`） · 日期：2026-12-25 · 辅助工具：Antigravity（Gemini）。
+## A · 调度框架与时钟中断（柯云超，2413575）
 
----
-
-### 1. 任务二（`interrupt_handler` 更新）与前序补全完整 Prompt
+**最终提示词**
 
 ```text
-[ROLE & CONTEXT]
+[PROMPT]
 你正在参与 NKU OS Lab 6（RISC-V64 uCore 进程调度）的团队开发，负责分工 A（调度框架和时钟），
 学号 2413575。你仅可修改以下 5 个独立维护的文件（路径相对 code/）：
   1. kern/schedule/sched.c
@@ -19,7 +17,11 @@
   5. kern/syscall/syscall.c
 不得修改 B（proc.c、default_sched.c）与 C（kern/mm/*.c、default_sched_stride.c）的文件。
 
-[SPEC & REQUIREMENTS]
+[RELY]
+以 lab6 分支的 b7cc94d 为基线。对照 proc.h、sched.h、trap.h、libs/riscv.h 和 tools/inject.py，
+沿用现有 PCB、trapframe、调度类和系统调用表的接口。
+
+[SPEC]
 1. kern/trap/trap.c：
    - 在 `//lab6 function1-2 YOUR CODE update interrupt_handler` 处保留 lab6 注释并将 YOUR CODE
      替换为 2413575，实现 `void interrupt_handler(struct trapframe *tf)`。
@@ -71,38 +73,100 @@
   使用 GDB 从 `IRQ_S_TIMER` 跟踪到 `switch_to`，并运行官方 `make grade`（含 `tools/inject.py`）核验满分。
 ```
 
----
+**AI 回复摘要**
 
-### 2. 开发与调试过程中遇到的 Bug 与解决记录
+时钟中断只续订、计数并转发节拍。调度类决定何时请求调度，框架负责入队、选取、出队和切换。对照本版 riscv.h 修正了三个访存异常宏，避开评分模式下会提前停机的 print_ticks 调用。
 
-| 编号 | 现象 / 报错 | 根因定位 | 解决方法与验证 |
-| --- | --- | --- | --- |
-| Bug 1 | 编译 `kern/trap/trap.c` 时报错 `CAUSE_FAULT_FETCH` / `CAUSE_FAULT_LOAD` / `CAUSE_FAULT_STORE` undeclared | 不同版本 `riscv.h` 的访存异常宏命名存在差异，Lab 6 原包 `libs/riscv.h` 中定义为 `CAUSE_FETCH_ACCESS`、`CAUSE_LOAD_ACCESS`、`CAUSE_STORE_ACCESS` | 对照 `code/libs/riscv.h` L993–L1007 修正 3 处宏名，`-Wall -Werror` 零警告通过（见 [compile-a-5files.log](evidence/A-lab6/compile-a-5files.log)） |
-| Bug 2（预防排查） | 若沿用 Lab 3/5 时钟中断分支调用 `print_ticks()`，在 `make grade` 下运行 `priority` 会在第 100 个 tick 提前崩溃 | `lab6_new/kern/trap/trap.c` 中的 `print_ticks()` 保留了 `#ifdef DEBUG_GRADE` 触发 `panic("EOT: kernel seems ok.")`；而 `tools/grade.sh` 编译时强制注入 `-DDEBUG_GRADE`，且 `user/priority.c` 需要运行超过 `MAX_TIME = 2000 ms`（即 `ticks > 200`） | `IRQ_S_TIMER` 分支仅执行 `clock_set_next_event()`、`ticks++` 和 `if (current != NULL) sched_class_proc_tick(current)`，不调用 `print_ticks()`；同时与手册示例输出无 `100 ticks` 保持一致 |
-| Bug 3（预防排查） | 直接迁移 Lab 5 最终版 `trap.c` 会报 `cow_handle_fault` 未定义 | Lab 5 扩展练习新增的写时复制函数 `cow_handle_fault()` 不存在于 Lab 6 原始 `kern/mm/vmm.h` | 按分工要求仅补齐运行与验证 Lab 6 所需的前序逻辑，去除 COW 钩子并保留标准 U 态缺页延迟退出路径 |
-| Bug 4（兼容性排查） | `lab6_new/kern/trap/trap.c` 第 100 行预声明了 `void kernel_execve_ret(struct trapframe *tf, uintptr_t kstacktop);`，但原包 `trapentry.S` 未定义该符号 | 若 B 同学在 `proc.c` 中复用 Lab 5 的 `forkrets(current->tf)` 不会引用它，但若采用教材 `ebreak` 路径则会链接失败 | 在 `trapentry.S` 补充带重叠安全拷贝的 `kernel_execve_ret`，并在 `exception_handler` 的 S 态 `CAUSE_BREAKPOINT` 仅对 `a7==10 && a0==SYS_exec` 精确放行，实现双路径兼容 |
+**实际执行结果**
 
----
+[5 个文件严格编译通过](evidence/A-lab6/compile-a-5files.log)，[6 组模拟调度测试通过](evidence/A-lab6/mock-sched-callbacks.log)。在临时副本中，[GDB](evidence/A-lab6/round1-rr-gdb-clock-to-switch.log) 观察到 PID 3 的时间片归零后切到 PID 4。两轮联调完成，Stride 副本[评分 60/60](evidence/A-lab6/round2-make-grade.log)。
 
 ## B · PCB 初始化与 RR（匡航逸，2412235）
 
-完整提示词见 [B-prompts.md](资料/B-prompts.md)，实现约定见 [B-spec.md](资料/B-spec.md)。提示词先约束两个源码文件及前序迁移范围，再规定 PCB 新字段初值、首次线程栈、进程回收与 RR 的五个接口，最后列出故障注入、教师用例和用户程序验证。
+**最终提示词**
 
-本轮补充 Lab6 缺少的 ELF 标识常量，按现有线程入口调整初始 `sp` 和 `SPIE`，并使 `RR_init()` 满足清零队列的默认时间片约定。测试中记录了 QEMU 8.2 启动所需的临时恒等映射，以及尚未实现 `stride_sched_class` 导致的评分链接失败。具体分析与日志见 [问题与接口适配](资料/B-PCB与RR调度.md#六问题与接口适配)。
+```text
+[PROMPT]
+完成 RISC-V64 uCore Lab6 的分工 B，姓名匡航逸，学号 2412235。
+仅修改 code/kern/process/proc.c 与 code/kern/schedule/default_sched.c。
+保留其他成员的实现和分工，保留 lab6 注释，将 B 的 YOUR CODE 替换为 2412235。
 
-## C · 内存前序与 Stride
+[RELY]
+先读取 Lab6 练习、RR 章节、proc.h、sched.h、entry.S、trapentry.S、sched.c 和教师测试。
+进程管理参考本组 Lab5 提交 c78dbb8，按当前接口逐项迁移，不携带 COW 扩展。
 
-本轮使用 Codex。用户原始提示词如下，C 的范围来自 [分工文件](资料/Lab6-任务分工.md) 和 Lab6 手册。
+[SPEC]
+1. alloc_proc 保留所有原 PCB 字段初始化。新增 rq=NULL、自环 run_link、time_slice=0，
+   使用 skew_heap_init 清空斜堆节点，lab6_stride=0、lab6_priority=1，不提前入队。
+2. 补齐 idle/init、内核线程、首次 trapframe、proc_run、fork、地址空间复制、ELF 装载、
+   exec、wait、exit、yield、kill 与 cpu_idle。保留 KERNEL_EXECVE2 和 lab6_set_priority。
+3. 当前 entry.S 直接调用线程函数。为内核线程设置位于初始 trapframe 下方的活动栈，
+   通过 SPIE 恢复中断，避免 C 调用和定时中断覆盖初始帧。用户 fork 保留用户栈并返回 0。
+4. proc_run 关中断更新 current、Sv39 satp 和上下文；刷新 TLB。
+   创建成功后由 wakeup_proc 入队；创建失败清理全部已取得资源，保持 PID/父子链不变。
+5. 校验 ELF 与用户缓冲区，按权限映射段、清零 BSS，栈底保留保护页。
+   新地址空间准备成功再提交，装载失败保留旧地址空间。
+6. wait 支持任意/指定子进程、退出码校验、睡眠和重查。exit 释放用户映像、置僵尸态、
+   唤醒父进程、将孤儿交给 init；wait 再释放内核栈和 PCB。kill 采用延迟退出。
+   回收检查只使用当前头文件提供的接口，不引用 kmalloc_arena_pages。
+7. RR_init 初始化链表、计数和斜堆根，未设置有效最大时间片时使用 MAX_TIME_SLICE。
+   RR_enqueue 尾插，断言节点未入队和 rq 为空；无效时间片补足，有效剩余值保留。
+   RR_dequeue 校验归属，list_del_init，清空 rq，维护 proc_num。
+   RR_pick_next 只选择队首，空队列返回 NULL，由框架负责随后出队。
+   RR_proc_tick 只减少正时间片，耗尽置 need_resched，保留已有请求。
+   导出名称为 RR_scheduler 的 default_sched_class。
 
-> 我负责C部分，我的队友已经把相关的部分都写好。请你拉取最新的代码简单测试一下，然后并完成我对应的C部分。确保实现没有问题
-
-**实现规格与核对。** 以队友提交 14d8865 为起点，沿用本组普通页复制方案，保持 PCB 和调度类接口不变。按最小累计值选择，斜堆维护进程集合，按优先级反比累加步长。由框架统一出队。用模差处理回绕，并检查零权重、极大权重、空队列、时间片耗尽和多轮出入队。对应实现、比较前提和实验数据见 [主报告第五节](report.md)。
-
-**调试记录。** 首次编译缺少空闲链表定义，GCC 15 还拒绝把整数直接传给 kva2page。补齐分配器并转换为指针后完成链接。原 QEMU 启动停在 OpenSBI，改用 -kernel 指明入口，沿用本组启动页表的临时恒等映射，跳到高地址后撤销。原版短测与理论比例有差距，另做延长观察和固定进程集合测试，保留两种结果。正式评分使用原版用户程序。
-
-**复现主机检查。** 在 code 目录使用 Bash 执行以下命令。
-
-```bash
-gcc -O1 -g -fno-builtin -nostdinc -Wall -Werror -Wno-unused -D__riscv_xlen=64 -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie -Ilibs -Ikern/{debug,driver,trap,mm,libs,sync,process,schedule,syscall} ../report/资料/C-stride-test.c kern/schedule/default_sched_stride.c -o /tmp/lab6-stride-test
-/tmp/lab6-stride-test
+[CHECK]
+1. 用真实源码验证字段初始化、分配失败、双进程轮转、时间片边界和错误队列操作。
+   B 的两个源文件以 -Wall -Werror 编译。在临时副本补入测试依赖，运行用户程序和教师评分。
+   保存环境、实际命令、依赖补丁、日志和原始 RR 数据；区分正式目录与临时副本结果。
+2. 文档参照 Lab2 的接口与机制说明方式，使用客观理工科表述，避免第一人称和人物叙述。
+   补齐 B 的 spec、实现分析、完整提示词、实际问题与修复、验证和手册六问。
+   不修改答辩准备材料，不增加工具或模型元数据。
 ```
+
+**AI 回复摘要**
+
+为新进程初始化两种队列节点，按当前入口汇编调整首次内核栈和中断状态。RR 使用尾插、队首选取和独立出队。清零的测试队列缺少最大时间片，初始化时回退到 MAX_TIME_SLICE。
+
+**实际执行结果**
+
+[严格编译、主机测试、11 个用户程序和 GDB 跟踪通过](evidence/B-lab6/summary.json)。用户程序在补入内存和启动依赖的临时副本中运行。此阶段[完整评分链接失败](evidence/B-lab6/official-grade-build.log)，当时尚未定义 stride_sched_class。最终合并结果见 C。
+
+## C · 内存管理与 Stride（刘华彬，2411238）
+
+**最终提示词**
+
+```text
+[PROMPT]
+我负责C部分，我的队友已经把相关的部分都写好。请你拉取最新的代码简单测试一下，然后并完成我对应的C部分。确保实现没有问题
+
+[RELY]
+以 labs 的 lab6 分支为工作目录，先同步队友提交并测试基线。
+按 Lab6 练习和 ABC 分工完成 C。参考本组 c78dbb8 的普通页复制代码，
+核对 proc.h、sched.h、sched.c、libs/skew_heap.h、tools/test_lab6.c 和 user/priority.c。
+
+[SPEC]
+1. 补齐物理页管理、页表映射与撤销、print_pgdir、copy_range、dup_mmap。
+   修复 kva2page 参数类型，统计 SLOB 实际占用，支持进程退出后的内存检查。
+2. 在 default_sched_stride.c 保留 lab6 function3 标记，填写学号 2411238。
+   导出 stride_sched_class，名称为 stride_scheduler，实现比较器和五个调度回调。
+3. 使用斜堆，入队和出队同步更新堆根、rq 和 proc_num。保留有效剩余时间片。
+   选取累计值最小的进程，按优先级反比增加步长，随后由 schedule 统一出队。
+   空堆返回 NULL。处理零权重、步长取整为零和 32 位回绕。时间片耗尽置 need_resched。
+4. 先验证 RR，再在 sched_init 切换到 Stride。保留原有用户测试、评分断言和分值。
+
+[CHECK]
+1. 编译并启动内核，检查物理页、页表和虚拟内存自检，运行 make grade 并保存实际输出。
+2. 单独验证空堆、单节点、多进程出入队、时间片边界、极端权重和跨回绕的选择顺序。
+3. 同机运行 RR 与 Stride 的 priority 和 matrix。记录五个子进程的 acc、time 和归一化比例。
+   对比短时观测和长期分配，解释取整、初始权重和时间片粒度的影响，说明比例成立的条件。
+```
+
+**AI 回复摘要**
+
+从队友提交 14d8865 开始，补齐内存管理，修复 GCC 15 的指针类型错误和 OpenSBI 启动问题。斜堆按累计值排序，使用无符号模差比较，按权重更新步长。用固定权重测试核对长期比例，并保留原版短测结果。
+
+**实际执行结果**
+
+[正式目录评分 60/60](evidence/C-lab6/grade.log)。[主机测试](evidence/C-lab6/host.log) 经 15 万轮选择得到 10000、20000、30000、40000、50000 次。原版两秒的 RR 与 Stride 分别输出 `1 1 1 1 1` 和 `1 2 2 3 3`，临时副本延长至 20 秒后 Stride 输出 `1 2 3 4 5`。两种策略都完成了 21 个矩阵子任务。详见[实验报告](report.md)。
