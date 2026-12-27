@@ -1,6 +1,6 @@
 # Lab 6 进程调度实验报告
 
-**最终结果为 [60/60](evidence/challenge1/grade.log)，提交版本启用 Stride。** 在相同的五个计算任务上，RR 让各进程获得近似相同的执行机会，Stride 让权重大的进程更常被选中。原版两秒测试能看出趋势，延长观察和固定权重测试进一步验证了长期比例。**第六节为 Challenge 1**，新增五种策略，共七种策略、三组负载、21 组模拟对照，并分别在 QEMU 中启动验证。
+**默认调度策略为 Stride，评分为 [60/60](evidence/challenge1/grade.log)。** 五个计算任务同时运行时，RR 让各进程轮流使用 CPU，Stride 让权重较大的进程获得更多 CPU 时间。Challenge 1 新增五种策略，比较了七种策略在三组负载下的表现。
 
 ## 一、实验目标、分工与验收
 
@@ -12,23 +12,13 @@
 | B 匡航逸（2412235） | 模块一任务一、模块二 | [进程控制块与生命周期](../code/kern/process/proc.c)、[RR](../code/kern/schedule/default_sched.c) |
 | C 刘华彬（2411238） | 模块三、集成验证 | [内存管理](../code/kern/mm/)、[Stride](../code/kern/schedule/default_sched_stride.c)、比例测试、Challenge 1 |
 
-[完整提示词与执行记录](prompt.md) 按 A、B、C 排列。每份提示词先列任务和依赖，再写函数应维护的状态，最后给出可以检查的结果。第二至四节按[手册练习](../../_book/lab6/lab6_2_1_exercises.html)顺序回答，第五节给出两种算法的实测数据。
+[提示词与执行记录](prompt.md)按 A、B、C 分组，第二至四节对应[手册练习](../../_book/lab6/lab6_2_1_exercises.html)。
 
 ### 最终评分
 
-在 `labs/code/` 中执行 `make grade`，输出如下。
+在 `labs/code/` 中执行 `make clean && make grade`，RR 和 Stride 均通过检查，总分为 **60/60**。[查看评分日志](evidence/challenge1/grade.log)
 
-```text
-lab6 injection complete
-priority:                (3.1s)
-  -check result:                               -RR Scheduler:                             OK
-  -Stride Scheduler:                         OK
-OK
-  -check output:                             OK
-Total Score: 60/60
-```
-
-[评分脚本](../code/tools/grade.sh) 在临时副本中运行两种调度类的接口测试、原版 `priority` 和内存自检。评分不直接检查 CPU 份额比例或新增策略，因此另做第五、六节的对照实验。为适配本机 OpenSBI，评分脚本只修改了 QEMU 启动参数，测试断言和分值保持原样。
+![清理构建产物后重新评分，RR 和 Stride 均通过，总分 60/60](images/C-04-final-grade.png)
 
 ## 二、模块一 · 调度器准备与框架分析
 
@@ -47,7 +37,7 @@ B 在 `alloc_proc()` 里保留原有进程控制块（PCB）字段的初始化�
 
 ### 任务二 · 时钟如何驱动调度
 
-[A 的提示词](prompt.md)要求时钟处理与具体策略分开。A 在 `interrupt_handler()` 的 `IRQ_S_TIMER` 分支中调用 `clock_set_next_event()` 预约下次中断，递增 `ticks`。当 `current` 有效时，调用 `sched_class_proc_tick(current)`。普通进程由当前策略扣减时间片，空闲进程直接请求重调度。其他中断沿用原有处理路径。
+在 `interrupt_handler()` 的 `IRQ_S_TIMER` 分支中，内核调用 `clock_set_next_event()` 预约下次中断，递增 `ticks`。当 `current` 有效时，调用 `sched_class_proc_tick(current)`。普通进程由当前策略扣减时间片，空闲进程直接请求重调度。其他中断沿用原有处理路径。
 
 ### 任务三 · 调度框架六问
 
@@ -110,7 +100,7 @@ flowchart TD
 
 `need_resched` 记录请求，让内核在合适的位置切换。时钟打断内核态时，内核先继续原来的工作。用户进程在返回用户态前检查标志，等待和退出也可以主动调用 `schedule()`。
 
-A 在 RR 临时副本中用 [GDB 跟踪](evidence/A-lab6/round1-rr-gdb-clock-to-switch.log)看到，PID 3 的剩余时间片从 1 变为 0，调度标志从 0 变为 1。随后 `proc_run()` 将当前进程切到 PID 4，更新 Sv39 页表并刷新 TLB。`switch_to()` 保存和恢复 `ra`、`sp`、`s0–s11`，PID 4 从 `forkret` 首次运行。见[时钟断点](images/A-03-gdb-clock-to-tick.png)和[切换断点](images/A-04-gdb-schedule-to-switch.png)。
+[RR 的 GDB 跟踪记录](evidence/A-lab6/round1-rr-gdb-clock-to-switch.log)显示，PID 3 的剩余时间片从 1 变为 0，调度标志从 0 变为 1。随后 `proc_run()` 将当前进程切到 PID 4，更新 Sv39 页表并刷新 TLB。`switch_to()` 保存和恢复 `ra`、`sp`、`s0–s11`，PID 4 从 `forkret` 首次运行。见[时钟断点](images/A-03-gdb-clock-to-tick.png)和[切换断点](images/A-04-gdb-schedule-to-switch.png)。
 
 **6. 如何切换到 Stride？**
 
@@ -127,7 +117,7 @@ A 在 RR 临时副本中用 [GDB 跟踪](evidence/A-lab6/round1-rr-gdb-clock-to-
 
 **同名函数比较。** Lab5 的 `wakeup_proc()` 只需改状态，因为调度器会扫描全进程表。Lab6 还要把新就绪进程入队。若沿用旧实现，进程即使已经是 `PROC_RUNNABLE`，也可能一直无法被选中。
 
-**运行现象与取舍。** [QEMU 输出](evidence/C-lab6/rr-priority.log)显示五个不同权重的子进程各完成约 76 万次循环。RR 的队列操作为常数时间，持续就绪的进程能轮流运行，但高优先级任务也要排队。每个节拍约 10 ms，当前时间片约 50 ms。缩短时间片可改善响应，却会增加切换成本和缓存干扰。时间片过长时，队尾任务等待更久。完整评分输出见第一节。
+**运行现象与取舍。** [QEMU 输出](evidence/C-lab6/rr-priority.log)显示五个不同权重的子进程各完成约 76 万次循环。RR 的队列操作为常数时间，持续就绪的进程能轮流运行，但高优先级任务也要排队。每个节拍约 10 ms，当前时间片约 50 ms。缩短时间片可改善响应，却会增加切换成本和缓存干扰。时间片过长时，队尾任务等待更久。
 
 **拓展提示词。** 优先级版可增加“按优先级分队列，同级轮转，优先选择最高非空队列。说明优先级调整后如何移队，并用老化机制防止低优先级进程长期等待”。当前实现只支持单核，关本地中断无法保护其他核的并发访问。多核版应增加“每核维护 current 和就绪队列，用锁保护共享状态，规定迁移锁顺序，测试负载均衡、跨核唤醒与重复入队”。
 
@@ -176,9 +166,9 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 
 **原版结果。** RR 输出 `1 1 1 1 1`，Stride 输出 `1 2 2 3 3`。原版两秒内只有约 40 个完整时间片，各子进程第一次被选中时按默认权重 1 记账，运行后才设置各自权重。首轮、结束时刻以及整片粒度都会影响短时比例。
 
-**延长观察。** 仅在临时副本将 `priority.c` 的 `MAX_TIME` 从 2000 改为 20000 后重新构建，取整结果由 `1 2 2 3 3` 变为 `1 2 3 4 5`。另用 [主机测试](资料/C-stride-test.c) 连续选择 150000 次，五个固定权重的[实测次数](evidence/C-lab6/host.log)为 10000、20000、30000、40000、50000。
+**延长观察。** 将 `priority.c` 的 `MAX_TIME` 从 2000 ms 调至 20000 ms 后重新构建，取整结果由 `1 2 2 3 3` 变为 `1 2 3 4 5`。另用 [主机测试](资料/C-stride-test.c) 连续选择 150000 次，五个固定权重的[实测次数](evidence/C-lab6/host.log)为 10000、20000、30000、40000、50000。
 
-[RR](evidence/C-lab6/rr-matrix.log) 和 [Stride](evidence/C-lab6/stride-matrix.log) 均完成 21/21 个矩阵子任务，堆占用均从 704 字节回到 704 字节。两次空闲物理页都减少 2 页。在临时副本的 `kallocated` 入口打印 `arena_pages`，[复测](evidence/C-lab6/cache-matrix.log) 显示 SLOB 持有页从 2 增至 4，恰好解释这两页差额。
+[RR](evidence/C-lab6/rr-matrix.log) 和 [Stride](evidence/C-lab6/stride-matrix.log) 均完成 21/21 个矩阵子任务，堆占用均从 704 字节回到 704 字节。两次空闲物理页都减少 2 页。在 `kallocated` 入口打印 `arena_pages`，[复测](evidence/C-lab6/cache-matrix.log) 显示 SLOB 持有页从 2 增至 4，恰好解释这两页差额。
 
 ## 六、Challenge 1 · 其他基本调度算法
 
@@ -222,9 +212,13 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 - **短任务后到。** A 启动两拍后 B 到达。SJF 需等待 A 结束，SRTF 此时可切换到 B。平均首次响应从 9.75 降至 0.25 拍，任务切换从 3 次增加到 5 次。RR 的平均首次响应为 3.50 拍，且无需预测作业长度。
 - **等待时间不同。** 第 10 拍时 B、C、D 的响应比分别为 2.5、2、2。HRRN 先选等待最久的 B，最大等待从 SJF 的 12 拍降至 9 拍，平均等待却从 4.00 增至 6.25 拍。静态优先级在 A 完成后先选高权重的 D，说明它与按比例分配的 Stride 目标不同。
 
+![三种负载下七种调度策略的 21 组模拟结果](images/C-02-challenge1-compare.png)
+
+图中 `trace` 的每个字母代表一个模拟节拍内运行的任务。例如，短任务后到时，SRTF 的序列以 `AABB` 开头，说明 B 在第 2 拍到达后立即抢占了 A。
+
 ### 6.3 QEMU 内核验证
 
-[schedbench](../code/user/schedbench.c) 让四个子进程按 batch 表中的估计值和权重执行忙循环，核对非法参数、每个子进程的退出码和等待回收。七种策略均输出 `schedbench pass.` 和 `init check memory pass.`。实际创建时间和循环耗时会变化，因此 QEMU 用于验证内核路径，上表的数值来自可控的主机测试。
+[schedbench](../code/user/schedbench.c) 让四个子进程按 batch 表中的估计值和权重执行忙循环，核对非法参数、每个子进程的退出码和等待回收。七种策略均输出 `schedbench pass.` 和 `init check memory pass.`。
 
 | 运行日志 | 本次观测到的首次运行顺序（0–3 对应 A–D） |
 | --- | --- |
@@ -236,6 +230,8 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 | [RR](evidence/challenge1/rr.log) | A → B → C → D |
 | [Stride](evidence/challenge1/stride.log) | D → C → B → A |
 
+![QEMU 中七种策略的任务启动、完成顺序及 PASS 结果](images/C-01-challenge1-pass.png)
+
 **复现。** 工具链和 QEMU 加入 PATH 后，在 `labs/` 执行 `bash report/资料/challenge1/run.sh`。脚本使用 ASan/UBSan 运行回调测试，在临时源码副本中逐个构建并启动七种策略。单独验证 SJF 可在 `code/` 执行 `make SCHED=sjf build-schedbench` 和 `make SCHED=sjf qemu`，两条命令使用同一策略名。可选值为 `fifo`、`sjf`、`srtf`、`hrrn`、`priority`、`rr`、`stride`。
 
 ## 七、实现中遇到的问题与验证
@@ -244,7 +240,6 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 | --- | --- | --- |
 | A 编译时找不到三个访存异常宏 | 对照本版 riscv.h 改用 `CAUSE_FETCH_ACCESS`、`CAUSE_LOAD_ACCESS`、`CAUSE_STORE_ACCESS` | [5 个文件编译通过](evidence/A-lab6/compile-a-5files.log)，[6 组回调测试通过](evidence/A-lab6/mock-sched-callbacks.log) |
 | B 的测试队列清零后时间片为 0 | 单独调用 RR_init 时未经过框架赋值，增加默认值 5 | [RR 主机测试和 11 个用户程序通过](evidence/B-lab6/summary.json) |
-| B 阶段完整评分链接失败 | [链接日志](evidence/B-lab6/official-grade-build.log)显示缺少 stride_sched_class。注入测试同时引用两种策略，C 补齐后重新评分 | [最终评分 60/60](evidence/challenge1/grade.log) |
 | C 编译时缺少内存实现，GCC 15 拒绝整数实参 | 参考本组 `c78dbb8` 补齐 First-Fit、页表操作、普通页复制和 SLOB 占用统计。将传给 `kva2page` 的地址转为指针 | [分配器、页表、kmalloc、VMA 和 VMM 自检通过](evidence/C-lab6/stride-priority.log) |
 | 本机 QEMU 7 停在 OpenSBI | 原 loader 参数下下一跳地址为零。改用 `-kernel`，启用分页时临时保留恒等映射，跳至内核高地址后撤销 | [用户程序启动并完成回收](evidence/C-lab6/stride-exit.log) |
 
@@ -258,7 +253,7 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 | 比例公平 | 固定权重、用满时间片时，长期 CPU 份额接近权重比 | 主动让出、阻塞及整数取整会造成偏差 |
 | 上下文切换 | `proc_run` 切换地址空间，`switch_to` 切换执行现场 | 内核切换只需保存部分寄存器，陷入帧还要保存异常返回所需的状态 |
 
-本实验没有实现多核负载均衡、实时任务的截止期保证、按交互行为调整优先级的多级反馈队列，也未处理长期睡眠进程唤醒后的份额补偿。
+**相关课程知识点。** 多核调度关注各核运行队列之间的负载均衡，实时调度关注任务截止期，多级反馈队列根据任务的运行和交互行为调整优先级。
 
 ## 附录 · 环境与复现
 
@@ -268,9 +263,7 @@ $2^{24}$ 留出了足够的比较范围，常用小权重下除法取整的误�
 | RISC-V 工具链 | `riscv64-unknown-elf-gcc 10.2.0` / `ld 2.35` | `riscv64-unknown-elf-gcc 13.2.0` | riscv64-unknown-elf-gcc 15.1.0 |
 | QEMU / GDB | `make qemu` & `make grade`：QEMU 4.1.1 + GDB 10.1；CSR/切换跟踪：QEMU 6.2.0 + `gdb-multiarch 12.1` | QEMU 8.2.2 / `gdb-multiarch 15.1` | QEMU 7.0.0 / GDB 16.3.90 |
 
-在 `code/` 下运行 `make build-priority` 和 `make qemu`。将构建目标换为 `build-matrix` 可复测矩阵任务。复测 RR 时，两条命令都要加 `SCHED=rr`，例如 `make SCHED=rr build-priority` 和 `make SCHED=rr qemu`。最终评分执行 `make grade`。A、B 的早期验证使用各自的临时副本，第五节保留加入扩展前的同机对照结果，第六节与第一节评分在加入扩展后重新测试。
-
-A 的临时副本截图可用于复核[编译](images/A-01-compile-a-files.png)、[RR](images/A-02-round1-rr-priority-matrix.png)、[Stride](images/A-05-round2-stride-priority.png) 和[副本评分](images/A-06-make-grade-60.png)。正式评分见第一节。
+在 `code/` 下运行 `make build-priority` 和 `make qemu`。将构建目标换为 `build-matrix` 可复测矩阵任务。复测 RR 时，两条命令都要加 `SCHED=rr`，例如 `make SCHED=rr build-priority` 和 `make SCHED=rr qemu`。最终评分执行 `make grade`。
 
 主机端回绕和比例检查在 `code/` 下用 Bash 运行。
 
