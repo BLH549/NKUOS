@@ -158,6 +158,15 @@ KSRCDIR		+= kern/init \
 
 KCFLAGS		+= $(addprefix -I,$(KINCLUDE))
 
+# Recompile the binding even when only the policy changes between builds.
+SCHED ?= stride
+ifeq ($(filter $(SCHED),stride rr fifo sjf priority hrrn srtf),)
+$(error Unknown SCHED=$(SCHED))
+endif
+KCFLAGS += -DLAB6_SCHED=$(if $(filter rr,$(SCHED)),default,$(SCHED))_sched_class
+.PHONY: force-scheduler
+$(OBJDIR)/kern/schedule/sched.o: force-scheduler
+
 $(call add_files_cc,$(call listf_cc,$(KSRCDIR)),kernel,$(KCFLAGS))
 
 KOBJS	= $(call read_packet,kernel libs)

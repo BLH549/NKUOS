@@ -6,6 +6,10 @@
 #include <assert.h>
 #include <default_sched.h>
 
+#ifndef LAB6_SCHED
+#define LAB6_SCHED stride_sched_class
+#endif
+
 // the list of timer
 static list_entry_t timer_list;
 
@@ -52,7 +56,7 @@ void sched_init(void)
 {
     list_init(&timer_list);
 
-    sched_class = &stride_sched_class;
+    sched_class = &LAB6_SCHED;
 
     rq = &__rq;
     rq->max_time_slice = MAX_TIME_SLICE;

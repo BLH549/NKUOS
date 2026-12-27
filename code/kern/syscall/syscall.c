@@ -23,6 +23,12 @@ static int sys_fork(uint64_t arg[])
     return do_fork(0, stack, tf);
 }
 
+static int sys_fork_job(uint64_t arg[])
+{
+    struct trapframe *tf = current->tf;
+    return do_fork_job(tf->gpr.sp, tf, arg[0], arg[1]);
+}
+
 static int sys_wait(uint64_t arg[])
 {
     int pid = (int)arg[0];
@@ -82,6 +88,7 @@ static int sys_lab6_set_priority(uint64_t arg[]){
 }
 static int (*syscalls[])(uint64_t arg[]) = {
     [SYS_exit]              sys_exit,
+    [SYS_fork_job]          sys_fork_job,
     [SYS_fork]              sys_fork,
     [SYS_wait]              sys_wait,
     [SYS_exec]              sys_exec,
@@ -98,7 +105,7 @@ static int (*syscalls[])(uint64_t arg[]) = {
 
 /* 系统调用统一分发入口：
  * a0 传入完整 64 位调用号，a1~a5 传入最多 5 个参数，结果按有符号 int 符号扩展写回 a0。
- * 包含 Lab 5 九个调用以及 Lab 6 新增的 SYS_gettime(17) 与 SYS_lab6_set_priority(255)。 */
+ * 包含 Lab 5 九个调用以及 Lab 6 新增的 SYS_gettime(17)、SYS_fork_job(254) 和 SYS_lab6_set_priority(255)。 */
 void syscall(void)
 {
     assert(current != NULL && current->tf != NULL);

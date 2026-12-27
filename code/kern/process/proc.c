@@ -104,6 +104,7 @@ alloc_proc(void)
     proc->rq = NULL;
     list_init(&proc->run_link);
     proc->time_slice = 0;
+    proc->burst_left = MAX_TIME_SLICE;
     skew_heap_init(&proc->lab6_run_pool);
     proc->lab6_stride = 0;
     proc->lab6_priority = 1;
@@ -638,8 +639,9 @@ kernel_execve(const char *name, unsigned char *binary, size_t size)
 
 
 //lab5 fork 前序代码，Lab6 适配：2412235
-int
-do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
+static int
+fork_with_hints(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf,
+                uint32_t burst, uint32_t weight)
 {
     int ret = -E_NO_FREE_PROC;
     struct proc_struct *proc;
@@ -653,6 +655,9 @@ do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
     {
         goto fork_out;
     }
+    // Install hints before wakeup_proc publishes the child to the scheduler.
+    proc->burst_left = burst;
+    proc->lab6_priority = weight;
     proc->parent = current;
     assert(current->wait_state == 0);
     set_proc_name(proc, current->name);
@@ -702,6 +707,18 @@ bad_fork_cleanup_proc:
     goto fork_out;
 }
 
+
+int do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf)
+{
+    return fork_with_hints(clone_flags, stack, tf, MAX_TIME_SLICE, 1);
+}
+
+int do_fork_job(uintptr_t stack, struct trapframe *tf, uint32_t burst, uint32_t weight)
+{
+    if (!burst || !weight)
+        return -E_INVAL;
+    return fork_with_hints(0, stack, tf, burst, weight);
+}
 
 //lab5 wait 前序代码，Lab6 适配：2412235
 static bool

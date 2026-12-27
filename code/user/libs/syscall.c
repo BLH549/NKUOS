@@ -86,3 +86,8 @@ sys_lab6_set_priority(uint64_t priority)
 {
     syscall(SYS_lab6_set_priority, priority);
 }
+
+int sys_fork_job(uint32_t burst, uint32_t weight)
+{
+    return syscall(SYS_fork_job, (uint64_t)burst, (uint64_t)weight, (uint64_t)0, (uint64_t)0, (uint64_t)0);
+}

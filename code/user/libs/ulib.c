@@ -16,6 +16,11 @@ fork(void) {
 }
 
 int
+fork_job(uint32_t burst, uint32_t weight) {
+    return sys_fork_job(burst, weight);
+}
+
+int
 wait(void) {
     return sys_wait(0, NULL);
 }

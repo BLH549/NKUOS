@@ -62,6 +62,8 @@ add_executable(lab6
         kern/mm/vmm.h
         kern/process/proc.c
         kern/process/proc.h
+        kern/schedule/basic_sched.c
+        kern/schedule/default_sched.c
         kern/schedule/default_sched.h
         kern/schedule/default_sched_stride.c
         kern/schedule/sched.c
@@ -109,6 +111,7 @@ add_executable(lab6
         user/matrix.c
         user/pgdir.c
         user/priority.c
+        user/schedbench.c
         user/softint.c
         user/spin.c
         user/testbss.c

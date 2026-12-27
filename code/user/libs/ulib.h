@@ -25,6 +25,7 @@ void __noreturn __panic(const char *file, int line, const char *fmt, ...);
 
 void __noreturn exit(int error_code);
 int fork(void);
+int fork_job(uint32_t burst, uint32_t weight);
 int wait(void);
 int waitpid(int pid, int *store);
 void yield(void);
